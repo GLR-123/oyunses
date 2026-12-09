@@ -64,7 +64,7 @@
     </div>
 
     <div class="user-panel">
-      <div class="me">
+      <div class="me" id="meBox" title="Durumunu değiştir">
         <div class="avatar" id="meAvatar"></div>
         <div class="me-text">
           <div class="me-name" id="meName"></div>
@@ -129,6 +129,11 @@
   <section id="homePanel" class="home-panel hidden">
     <div class="topbar">
       <span id="homeTitle">👥 Arkadaşlar</span>
+      <div class="dm-actions hidden" id="dmActions">
+        <button class="icon-btn" id="dmCallBtn" title="Sesli ara">📞</button>
+        <button class="icon-btn" id="dmVideoBtn" title="Görüntülü ara">🎥</button>
+        <button class="icon-btn" id="dmPinBtn" title="Sohbeti sabitle">📌</button>
+      </div>
       <div class="tabs" id="friendTabs">
         <button data-ft="online" class="tab sel">Çevrimiçi</button>
         <button data-ft="all" class="tab">Tümü</button>
@@ -141,7 +146,7 @@
     </div>
     <div id="dmView" class="dm-view hidden">
       <div id="dmLog" class="dm-log"></div>
-      <div class="dm-input"><input id="dmInput" maxlength="1000" placeholder="Mesaj yaz (Enter)"></div>
+      <div class="dm-input"><input id="dmInput" maxlength="1000" placeholder="Mesaj yaz (Enter)"><div id="typingText" class="typing"></div></div>
     </div>
   </section>
 </div>
@@ -195,6 +200,7 @@
       <button data-tab="account" class="set-tab sel">👤 Hesabım</button>
       <button data-tab="voice" class="set-tab">🎤 Ses ve görüntü</button>
       <button data-tab="overlay" class="set-tab">🪟 Overlay</button>
+      <button data-tab="notify" class="set-tab">🔔 Bildirimler ve başlangıç</button>
       <button data-tab="keys" class="set-tab">⌨️ Kısayollar</button>
       <button data-tab="update" class="set-tab">🔄 Güncellemeler <span id="updDot" class="count hidden">1</span></button>
       <div class="set-nav-sep"></div>
@@ -238,6 +244,16 @@
         <p class="muted small">Oyunu “Kenarlıksız pencere” modunda açarsan overlay oyunun üstünde görünür.</p>
       </section>
 
+      <section data-pane="notify" class="pane hidden">
+        <h2>Bildirimler ve başlangıç</h2>
+        <div class="toggles">
+          <label class="tg"><div><b>Masaüstü bildirimleri</b><span>Mesaj, arama ve arkadaşlık isteklerinde Windows bildirimi göster.</span></div><input type="checkbox" id="optNotify"></label>
+          <label class="tg"><div><b>Bildirim sesi</b><span>Yeni mesaj gelince kısa bir ses çal.</span></div><input type="checkbox" id="optNotifySound"></label>
+          <label class="tg"><div><b>Kapatınca sistem tepsisine küçült</b><span>X'e basınca OyunSes arka planda çalışmaya devam eder, bildirimler gelir. Tamamen kapatmak için saatin yanındaki simgeye sağ tıkla.</span></div><input type="checkbox" id="optTray"></label>
+          <label class="tg"><div><b>Windows açılınca başlat</b><span>Bilgisayar açılınca OyunSes arka planda başlar; mesajları kaçırmazsın.</span></div><input type="checkbox" id="optAutoStart"></label>
+        </div>
+      </section>
+
       <section data-pane="keys" class="pane hidden">
         <h2>Kısayollar</h2>
         <p class="muted small">Kutuya tıkla, yeni tuş kombinasyonuna bas. Esc iptal, Backspace siler. Oyun içindeyken de çalışır.</p>
@@ -266,6 +282,21 @@
     <h2>🎉 Yeni güncelleme hazır</h2>
     <p>OyunSes <b id="updModalVer"></b> indirildi. Şimdi kurmak ister misin? Uygulama birkaç saniyeliğine kapanıp açılır.</p>
     <div class="modal-foot"><button class="btn" id="updLater">Daha sonra hatırlat</button><button class="btn primary" id="updNow2">Şimdi güncelle</button></div>
+  </div>
+</div>
+
+<!-- GELEN ARAMA -->
+<div id="callModal" class="modal hidden">
+  <div class="call-card">
+    <div class="avatar call-av" id="callAv"></div>
+    <div class="call-name" id="callName"></div>
+    <div class="muted" id="callType">arıyor…</div>
+    <div class="call-btns">
+      <button class="round red" id="callDecline" title="Reddet">✕</button>
+      <button class="round green" id="callAcceptVideo" title="Görüntülü kabul et">🎥</button>
+      <button class="round green" id="callAccept" title="Kabul et">📞</button>
+    </div>
+    <div class="muted small" id="callHint"></div>
   </div>
 </div>
 

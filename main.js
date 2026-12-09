@@ -1,5 +1,5 @@
 // OyunSes - ana süreç (Electron)
-const { app, BrowserWindow, globalShortcut, ipcMain, desktopCapturer, screen, session, shell } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, desktopCapturer, screen, session, shell, Tray, Menu, Notification, nativeImage } = require('electron');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
@@ -92,6 +92,37 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 
 let mainWin = null;
+let tray = null;
+let isQuitting = false;
+let closeToTray = true;
+let trayHintShown = false;
+const startHidden = process.argv.includes('--hidden');
+
+// tek kopya: ikinci kez açılırsa mevcut pencereyi öne getir
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+app.on('second-instance', () => showMain());
+app.setAppUserModelId('com.glr123.oyunses');
+
+function showMain() {
+  if (!mainWin) return;
+  if (mainWin.isMinimized()) mainWin.restore();
+  mainWin.show(); mainWin.focus();
+}
+
+function setupTray() {
+  const img = nativeImage.createFromPath(path.join(__dirname, 'icon.png')).resize({ width: 16, height: 16 });
+  tray = new Tray(img);
+  tray.setToolTip('OyunSes');
+  const menu = Menu.buildFromTemplate([
+    { label: 'OyunSes\'i aç', click: showMain },
+    { label: 'Mikrofonu aç / kapat', click: () => mainWin && mainWin.webContents.send('hotkey', 'mute') },
+    { label: 'Sesi aç / kapat', click: () => mainWin && mainWin.webContents.send('hotkey', 'deafen') },
+    { type: 'separator' },
+    { label: 'Tamamen çık', click: () => { isQuitting = true; app.quit(); } },
+  ]);
+  tray.setContextMenu(menu);
+  tray.on('click', showMain);
+}
 let overlayWin = null;
 let overlayLayout = { corner: 'tr', size: 'm' };
 let shortcuts = {};
@@ -147,8 +178,18 @@ function createMain() {
     win.on('closed', () => { overlayWin = null; });
   });
 
-  // kapanırken oturum bilgisinin diske yazıldığından emin ol
-  mainWin.on('close', () => { try { session.defaultSession.flushStorageData(); } catch {} });
+  if (startHidden) mainWin.once('ready-to-show', () => mainWin.hide());
+  // X'e basınca kapanmaz, sistem tepsisine iner (mesaj ve arama bildirimleri gelmeye devam eder)
+  mainWin.on('close', (e) => {
+    try { session.defaultSession.flushStorageData(); } catch {}
+    if (!isQuitting && closeToTray && tray) {
+      e.preventDefault(); mainWin.hide();
+      if (!trayHintShown && Notification.isSupported()) {
+        trayHintShown = true;
+        new Notification({ title: 'OyunSes arka planda çalışıyor', body: 'Mesaj ve aramalar için bildirim almaya devam edeceksin. Tamamen kapatmak için saat yanındaki simgeye sağ tıkla > Tamamen çık.', silent: true, icon: path.join(__dirname, 'icon.png') }).show();
+      }
+    }
+  });
   mainWin.on('closed', () => { mainWin = null; app.quit(); });
 }
 
@@ -180,6 +221,32 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('app-version', () => app.getVersion());
+  // Windows bildirimi; tıklanınca uygulama açılır ve ilgili yere gider
+  ipcMain.on('notify', (e, n) => {
+    if (!Notification.isSupported()) return;
+    const note = new Notification({ title: String(n.title || 'OyunSes'), body: String(n.body || ''), silent: !!n.silent, icon: path.join(__dirname, 'icon.png') });
+    note.on('click', () => { showMain(); if (mainWin) mainWin.webContents.send('notification-click', n.action || null); });
+    note.show();
+    if (mainWin && !mainWin.isFocused()) mainWin.flashFrame(true);
+  });
+  ipcMain.on('badge', (e, b) => {
+    if (!mainWin) return;
+    try {
+      if (b && b.count > 0 && b.dataUrl) mainWin.setOverlayIcon(nativeImage.createFromDataURL(b.dataUrl), `${b.count} okunmamış`);
+      else mainWin.setOverlayIcon(null, '');
+      if (tray) tray.setToolTip(b && b.count ? `OyunSes — ${b.count} okunmamış` : 'OyunSes');
+    } catch {}
+  });
+  ipcMain.handle('window-focused', () => !!(mainWin && mainWin.isVisible() && mainWin.isFocused()));
+  ipcMain.on('show-main', showMain);
+  ipcMain.on('open-url', (e, url) => { if (/^https?:\/\//i.test(String(url))) shell.openExternal(String(url)); });
+  ipcMain.handle('app-settings', (e, set) => {
+    if (set) {
+      if (typeof set.closeToTray === 'boolean') closeToTray = set.closeToTray;
+      if (typeof set.autoStart === 'boolean' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: set.autoStart, args: ['--hidden'] });
+    }
+    return { closeToTray, autoStart: app.isPackaged ? app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin : false };
+  });
   ipcMain.handle('check-update', () => { checkUpdates(); return updateState; });
   ipcMain.handle('update-state', () => updateState);
   ipcMain.handle('flush-storage', () => { session.defaultSession.flushStorageData(); return true; });
@@ -187,7 +254,7 @@ app.whenReady().then(() => {
     try { return { ok: true, ...(await googleLogin()) }; } catch (e) { return { ok: false, error: e.message }; }
   });
   // isSilent=false: kurulum sırasında ilerleme çubuklu küçük pencere görünür; bitince uygulama kendisi açılır
-  ipcMain.on('install-update', () => { try { session.defaultSession.flushStorageData(); } catch {} if (autoUpdater) autoUpdater.quitAndInstall(false, true); });
+  ipcMain.on('install-update', () => { isQuitting = true; try { session.defaultSession.flushStorageData(); } catch {} if (autoUpdater) autoUpdater.quitAndInstall(false, true); });
 
   ipcMain.handle('set-shortcuts', (e, map) => registerShortcuts(map));
 
@@ -211,9 +278,10 @@ app.whenReady().then(() => {
   });
 
   createMain();
+  try { setupTray(); } catch (e) { console.warn('tray', e.message); }
   setupUpdater();
 });
 
-app.on('before-quit', () => { try { session.defaultSession.flushStorageData(); } catch {} });
+app.on('before-quit', () => { isQuitting = true; try { session.defaultSession.flushStorageData(); } catch {} });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => app.quit());
