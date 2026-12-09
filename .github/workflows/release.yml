@@ -1,0 +1,24 @@
+name: Surum yayinla
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md', 'BENI_OKU.txt']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Kurulum dosyasini olustur ve yayinla
+        run: npx electron-builder --win nsis --x64 --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
