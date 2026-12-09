@@ -1,6 +1,64 @@
 // OyunSes - ana süreç (Electron)
-const { app, BrowserWindow, globalShortcut, ipcMain, desktopCapturer, screen, session } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, desktopCapturer, screen, session, shell } = require('electron');
 const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
+
+// Google ile giriş: sistem tarayıcısında Google sayfası açılır, sonuç bilgisayardaki yerel adrese döner.
+// Gizli anahtar kullanılmaz (Firebase'in web istemcisi + yerel dönüş adresi).
+const GOOGLE_CLIENT_ID = '629376569066-084rgq0t7gm0t11d8g8mhsm3euauhqta.apps.googleusercontent.com';
+const LOGIN_PORTS = [53682, 53683, 53684]; // Google Cloud'da kayıtlı dönüş adresleri
+let pendingLogin = null;
+
+const PAGE = (body) => `<!doctype html><html><head><meta charset="utf-8"><title>OyunSes</title></head><body style="font-family:Segoe UI,sans-serif;background:#313338;color:#fff;text-align:center;padding-top:90px">${body}</body></html>`;
+
+function listenLocal(port) {
+  return new Promise((resolve, reject) => {
+    const srv = http.createServer();
+    srv.once('error', reject);
+    srv.listen(port, 'localhost', () => resolve(srv));
+  });
+}
+
+async function googleLogin() {
+  if (pendingLogin) { pendingLogin.cancel(); pendingLogin = null; }
+  const state = crypto.randomBytes(16).toString('hex');
+  let server = null, port = 0;
+  for (const p of LOGIN_PORTS) { try { server = await listenLocal(p); port = p; break; } catch {} }
+  if (!server) throw new Error('Giriş için yerel port açılamadı. Bilgisayarı yeniden başlatıp tekrar dene.');
+  const redirectUri = `http://localhost:${port}/cb`;
+  return new Promise((resolve, reject) => {
+    const done = (err, val) => {
+      clearTimeout(timer); server.close(); pendingLogin = null;
+      if (mainWin) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); }
+      err ? reject(err) : resolve(val);
+    };
+    const timer = setTimeout(() => done(new Error('Giriş zaman aşımına uğradı.')), 5 * 60 * 1000);
+    pendingLogin = { cancel: () => { clearTimeout(timer); server.close(); reject(new Error('Yeni giriş başlatıldı.')); } };
+    server.on('request', (req, res) => {
+      const u = new URL(req.url, redirectUri);
+      if (u.pathname === '/cb') {
+        // Google sonucu adresin # kısmına koyar; onu okuyup uygulamaya iletmek için küçük bir sayfa
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end(PAGE(`<h2 id="t">Giriş tamamlanıyor…</h2><p>Bu sekmeyi kapatıp OyunSes'e dönebilirsin.</p>
+<script>fetch('/done?' + location.hash.slice(1)).then(function(r){return r.text()}).then(function(t){document.getElementById('t').textContent=t;});history.replaceState(null,'','/cb');</script>`));
+      }
+      if (u.pathname === '/done') {
+        const token = u.searchParams.get('access_token');
+        const ok = token && u.searchParams.get('state') === state;
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end(ok ? 'Giriş tamam ✔' : 'Giriş iptal edildi');
+        return ok ? done(null, { accessToken: token }) : done(new Error('Giriş iptal edildi.'));
+      }
+      res.writeHead(404); res.end();
+    });
+    const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+      client_id: GOOGLE_CLIENT_ID, redirect_uri: redirectUri, response_type: 'token',
+      scope: 'openid email profile', state, prompt: 'select_account', include_granted_scopes: 'true',
+    });
+    shell.openExternal(url);
+  });
+}
 
 // Otomatik güncelleme (GitHub Releases). Kurulu sürümde çalışır.
 let autoUpdater = null;
@@ -110,6 +168,9 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('app-version', () => app.getVersion());
+  ipcMain.handle('google-login', async () => {
+    try { return { ok: true, ...(await googleLogin()) }; } catch (e) { return { ok: false, error: e.message }; }
+  });
   ipcMain.on('install-update', () => { if (autoUpdater) autoUpdater.quitAndInstall(true, true); });
 
   ipcMain.handle('set-shortcuts', (e, map) => registerShortcuts(map));

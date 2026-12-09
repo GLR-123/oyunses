@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('native', {
   setShortcuts: (map) => ipcRenderer.invoke('set-shortcuts', map),
   onHotkey: (cb) => ipcRenderer.on('hotkey', (e, name) => cb(name)),
   overlay: (cmd, arg) => ipcRenderer.send('overlay', cmd, arg),
+  googleLogin: () => ipcRenderer.invoke('google-login'),
   version: () => ipcRenderer.invoke('app-version'),
   onUpdateReady: (cb) => ipcRenderer.on('update-ready', (e, v) => cb(v)),
   installUpdate: () => ipcRenderer.send('install-update'),

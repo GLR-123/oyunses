@@ -1,16 +1,24 @@
 'use strict';
-/* OyunSes — arayüz ve bağlantı mantığı
-   Ses/görüntü: WebRTC (PeerJS). Bağlantı doğrudan iki bilgisayar arasında (P2P).
-   Eşleştirme için PeerJS'in ücretsiz sunucusu kullanılır; sesin kendisi oradan geçmez. */
+/* OyunSes 1.2 — Google girişi, sunucular, ses kanalları
+   Hesap, sunucu, kanal ve "kim hangi kanalda" bilgisi: Firebase (Google).
+   Ses/görüntü: WebRTC (PeerJS) ile doğrudan bilgisayarlar arasında; sunucudan geçmez. */
 
 const $ = (s) => document.querySelector(s);
-const PREFIX = 'oyunses-v1-';
 const ICE = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' },
   ],
+};
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyCOyLIRs80THCpeCoOsi2vPCJhd8rHV07k',
+  authDomain: 'oyunses-d7557.firebaseapp.com',
+  databaseURL: 'https://oyunses-d7557-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'oyunses-d7557',
+  storageBucket: 'oyunses-d7557.firebasestorage.app',
+  messagingSenderId: '629376569066',
+  appId: '1:629376569066:web:ff69535d39997a5e6a5193',
 };
 
 const DEFAULT_HOTKEYS = {
@@ -31,7 +39,7 @@ const HOTKEY_LABELS = {
 // ---------- ayarlar ----------
 function safeParse(t) { try { return JSON.parse(t) || {}; } catch { return {}; } }
 const S = Object.assign({
-  name: '', micId: '', spkId: '', threshold: 10, noiseSup: true,
+  micId: '', spkId: '', threshold: 10, noiseSup: true, lastServer: '',
   ovCorner: 'tr', ovSize: 'm', ovOpacity: 90, ovNames: 'all', hotkeys: {},
 }, safeParse(localStorage.getItem('oyunses')));
 S.hotkeys = { ...DEFAULT_HOTKEYS, ...S.hotkeys };
@@ -39,7 +47,16 @@ function save() { try { localStorage.setItem('oyunses', JSON.stringify(S)); } ca
 
 // ---------- durum ----------
 const st = {
-  peer: null, myId: null, code: null, isHost: false, entered: false,
+  user: null,               // {uid, name, photo}
+  servers: {},              // sid -> sunucu verisi
+  serverUnsubs: {},
+  sid: null,                // seçili sunucu
+  presence: {},             // seçili sunucunun kanal -> uid -> {name, photo, peerId, muted, deaf}
+  presenceUnsub: null,
+  voice: null,              // {sid, cid} — içinde olduğun ses kanalı
+  voiceUnsub: null,
+  voicePresence: {},
+  peer: null, myPeerId: null, peerReady: null,
   mic: null, muted: false, deaf: false, cam: null, screen: null,
   members: new Map(), speaking: new Map(),
   ov: null, ovVisible: true, ovEdit: false, ovSource: null,
@@ -56,14 +73,59 @@ function color(name) {
   return `hsl(${h},55%,45%)`;
 }
 function initial(name) { return (String(name).trim()[0] || '?').toUpperCase(); }
+function fillAvatar(el, name, photo) {
+  el.innerHTML = ''; el.style.background = color(name);
+  if (photo) {
+    const img = (el.ownerDocument || document).createElement('img');
+    img.src = photo; img.referrerPolicy = 'no-referrer';
+    img.onerror = () => { img.remove(); el.textContent = initial(name); };
+    el.append(img);
+  } else el.textContent = initial(name);
+}
 function fmt(s) {
   if (!isFinite(s)) return '0:00';
   s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
 }
+function makeCode(n = 8) {
+  const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = '';
+  const r = crypto.getRandomValues(new Uint32Array(n));
+  for (let i = 0; i < n; i++) s += a[r[i] % a.length];
+  return s;
+}
 function readyMembers() { return [...st.members.values()].filter((m) => m.ready); }
 function send(conn, d) { try { if (conn && conn.open) conn.send(d); } catch {} }
 function broadcast(d) { for (const m of st.members.values()) send(m.conn, d); }
+function myName() { return st.user ? st.user.name : '?'; }
+
+// ---------- arka uç (Firebase) ----------
+let Backend = null;
+function makeFirebaseBackend() {
+  const FB = window.FB;
+  const app = FB.initializeApp(FIREBASE_CONFIG);
+  const auth = FB.initializeAuth(app, { persistence: FB.indexedDBLocalPersistence });
+  const db = FB.getDatabase(app);
+  const r = (p) => FB.ref(db, p);
+  return {
+    onAuth(cb) {
+      FB.onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid, name: u.displayName || (u.email || 'Oyuncu').split('@')[0], photo: u.photoURL || '' } : null));
+    },
+    async login() {
+      const res = await window.native.googleLogin();
+      if (!res.ok) throw new Error(res.error);
+      await FB.signInWithCredential(auth, FB.GoogleAuthProvider.credential(null, res.accessToken));
+    },
+    logout: () => FB.signOut(auth),
+    on(path, cb) { return FB.onValue(r(path), (s) => cb(s.val()), (e) => console.warn('db', path, e.message)); },
+    get: (path) => FB.get(r(path)).then((s) => s.val()),
+    set: (path, v) => FB.set(r(path), v),
+    update: (path, v) => FB.update(r(path), v),
+    remove: (path) => FB.remove(r(path)),
+    removeOnDisconnect: (path) => FB.onDisconnect(r(path)).remove(),
+    cancelOnDisconnect: (path) => FB.onDisconnect(r(path)).cancel(),
+    onConnected(cb) { return FB.onValue(r('.info/connected'), (s) => cb(!!s.val())); },
+  };
+}
 
 let actx = null;
 function ac() {
@@ -109,18 +171,16 @@ async function fillDevices() {
   try { devs = await navigator.mediaDevices.enumerateDevices(); } catch {}
   const mics = devs.filter((d) => d.kind === 'audioinput');
   const spks = devs.filter((d) => d.kind === 'audiooutput');
-  for (const sel of [$('#micSelectJoin'), $('#micSelect')]) {
-    sel.innerHTML = '';
-    mics.forEach((d, i) => sel.add(new Option(d.label || `Mikrofon ${i + 1}`, d.deviceId)));
-    if (S.micId && mics.some((d) => d.deviceId === S.micId)) sel.value = S.micId;
-  }
+  const sel = $('#micSelect'); sel.innerHTML = '';
+  mics.forEach((d, i) => sel.add(new Option(d.label || `Mikrofon ${i + 1}`, d.deviceId)));
+  if (S.micId && mics.some((d) => d.deviceId === S.micId)) sel.value = S.micId;
   const ss = $('#spkSelect'); ss.innerHTML = '';
   spks.forEach((d, i) => ss.add(new Option(d.label || `Hoparlör ${i + 1}`, d.deviceId)));
   if (S.spkId && spks.some((d) => d.deviceId === S.spkId)) ss.value = S.spkId;
 }
 
 async function switchMic() {
-  if (!st.peer) return;
+  if (!st.mic) return;
   const old = st.mic;
   st.mic = await getMic();
   const track = st.mic.getAudioTracks()[0];
@@ -135,8 +195,7 @@ async function switchMic() {
 }
 
 function applySpeaker() {
-  const els = [...document.querySelectorAll('audio, .tile video')];
-  for (const el of els) if (el.setSinkId) el.setSinkId(S.spkId || '').catch(() => {});
+  for (const el of document.querySelectorAll('audio, .tile video')) if (el.setSinkId) el.setSinkId(S.spkId || '').catch(() => {});
   if (actx && actx.setSinkId) actx.setSinkId(S.spkId || '').catch(() => {});
   const mv = ovEl('movie'); if (mv && mv.setSinkId) mv.setSinkId(S.spkId || '').catch(() => {});
 }
@@ -154,6 +213,7 @@ function watchLevel(id, stream) {
 function unwatch(id) {
   const a = analysers.get(id);
   if (a) { try { a.src.disconnect(); } catch {} analysers.delete(id); }
+  if (st.speaking.get(id)) { st.speaking.set(id, false); onSpeaking(id, false); }
 }
 setInterval(() => {
   const now = performance.now();
@@ -173,48 +233,315 @@ setInterval(() => {
   }
 }, 50);
 
+function uidOf(id) {
+  if (id === 'me') return st.user && st.user.uid;
+  const m = st.members.get(id); return m && m.uid;
+}
 function onSpeaking(id, sp) {
-  document.querySelectorAll(`.member[data-id="${CSS.escape(id)}"]`).forEach((el) => el.classList.toggle('speaking', sp));
+  const uid = uidOf(id);
+  if (uid) document.querySelectorAll(`.chan-user[data-uid="${CSS.escape(uid)}"]`).forEach((el) => el.classList.toggle('speaking', sp));
   renderOverlayNames();
+}
+
+// ---------- giriş ----------
+async function doLogin() {
+  $('#loginError').textContent = 'Tarayıcında Google hesabını seç…';
+  $('#googleBtn').disabled = true;
+  try { await Backend.login(); $('#loginError').textContent = ''; }
+  catch (e) { $('#loginError').textContent = 'Giriş yapılamadı: ' + e.message; }
+  finally { $('#googleBtn').disabled = false; }
+}
+
+function onUser(u) {
+  if (!u) {
+    st.user = null;
+    $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
+    return;
+  }
+  st.user = u;
+  Backend.update('users/' + u.uid, { name: u.name, photo: u.photo }).catch(() => {});
+  $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+  $('#meName').textContent = u.name;
+  fillAvatar($('#meAvatar'), u.name, u.photo);
+  if (!st.ov) openOverlay();
+  registerHotkeys();
+  ensurePeer();
+  watchServers();
+  renderAll();
+}
+
+async function logout() {
+  if (!confirm('Çıkış yapılsın mı?')) return;
+  await leaveVoice();
+  try { await Backend.logout(); } catch {}
+  location.reload();
+}
+
+// ---------- sunucular ----------
+function watchServers() {
+  Backend.on('userServers/' + st.user.uid, (val) => {
+    const ids = Object.keys(val || {});
+    st.serverIds = ids;
+    for (const sid of Object.keys(st.serverUnsubs)) {
+      if (!ids.includes(sid)) { st.serverUnsubs[sid](); delete st.serverUnsubs[sid]; delete st.servers[sid]; }
+    }
+    for (const sid of ids) {
+      if (st.serverUnsubs[sid]) continue;
+      st.serverUnsubs[sid] = Backend.on('servers/' + sid, (srv) => {
+        if (!srv) { delete st.servers[sid]; } else st.servers[sid] = srv;
+        if (!st.sid && srv && (S.lastServer === sid || !(st.serverIds || []).includes(S.lastServer))) selectServer(sid);
+        else if (st.sid === sid && !srv) selectServer(Object.keys(st.servers)[0] || null);
+        renderServers(); renderChannels();
+      });
+    }
+    if (!ids.length) selectServer(null);
+    renderServers();
+  });
+}
+
+function selectServer(sid) {
+  if (st.sid === sid && sid) return;
+  if (st.presenceUnsub) { st.presenceUnsub(); st.presenceUnsub = null; }
+  st.sid = sid; st.presence = {};
+  if (sid) {
+    S.lastServer = sid; save();
+    st.presenceUnsub = Backend.on('presence/' + sid, (val) => { st.presence = val || {}; renderChannels(); });
+  }
+  renderServers(); renderChannels();
+}
+
+function renderServers() {
+  const box = $('#serverList'); box.innerHTML = '';
+  const list = Object.entries(st.servers).sort((a, b) => (a[1].created || 0) - (b[1].created || 0));
+  for (const [sid, srv] of list) {
+    const b = document.createElement('button');
+    b.className = 'rail-btn' + (sid === st.sid ? ' sel' : '');
+    b.textContent = (srv.name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
+    b.title = srv.name + ' (sağ tık: sunucudan ayrıl)';
+    b.onclick = () => selectServer(sid);
+    b.oncontextmenu = (e) => { e.preventDefault(); leaveServer(sid); };
+    box.append(b);
+  }
+}
+
+async function createServer() {
+  const name = $('#newServerName').value.trim();
+  if (!name) { $('#serverError').textContent = 'Sunucuya bir ad ver.'; return; }
+  const sid = makeCode(8);
+  const uid = st.user.uid;
+  try {
+    await Backend.set('servers/' + sid, {
+      name: name.slice(0, 30), owner: uid, created: Date.now(),
+      members: { [uid]: true },
+      channels: { genel: { name: 'Genel', order: 0 } },
+    });
+    await Backend.set(`userServers/${uid}/${sid}`, true);
+    $('#serverModal').classList.add('hidden'); $('#newServerName').value = '';
+    S.lastServer = sid; st.sid = null; selectServer(sid);
+    toast(`Sunucu kuruldu. Davet kodu: ${sid}`, 6000);
+  } catch (e) { $('#serverError').textContent = 'Oluşturulamadı: ' + e.message; }
+}
+
+async function joinServer() {
+  const code = $('#joinCode').value.trim().toUpperCase();
+  if (code.length !== 8) { $('#serverError').textContent = 'Davet kodu 8 karakter.'; return; }
+  const uid = st.user.uid;
+  try {
+    await Backend.set(`servers/${code}/members/${uid}`, true);
+    await Backend.set(`userServers/${uid}/${code}`, true);
+    $('#serverModal').classList.add('hidden'); $('#joinCode').value = '';
+    S.lastServer = code; st.sid = null; selectServer(code);
+  } catch { $('#serverError').textContent = 'Bu kodla bir sunucu bulunamadı. Kodu kontrol et.'; }
+}
+
+async function leaveServer(sid) {
+  const srv = st.servers[sid]; if (!srv) return;
+  if (!confirm(`"${srv.name}" sunucusundan ayrılmak istiyor musun? Davet koduyla tekrar katılabilirsin.`)) return;
+  if (st.voice && st.voice.sid === sid) await leaveVoice();
+  const uid = st.user.uid;
+  await Backend.remove(`userServers/${uid}/${sid}`).catch(() => {});
+  await Backend.remove(`servers/${sid}/members/${uid}`).catch(() => {});
+  if (st.sid === sid) { st.sid = null; selectServer(Object.keys(st.servers).find((x) => x !== sid) || null); }
+}
+
+async function addChannel() {
+  const name = $('#newChannelName').value.trim();
+  if (!name || !st.sid) return;
+  const srv = st.servers[st.sid];
+  const order = Object.keys((srv && srv.channels) || {}).length;
+  const cid = 'c' + makeCode(6).toLowerCase();
+  try {
+    await Backend.set(`servers/${st.sid}/channels/${cid}`, { name: name.slice(0, 24), order });
+    $('#channelModal').classList.add('hidden'); $('#newChannelName').value = '';
+  } catch (e) { toast('Kanal eklenemedi: ' + e.message); }
+}
+
+async function deleteChannel(cid) {
+  const srv = st.servers[st.sid]; if (!srv) return;
+  const ch = srv.channels && srv.channels[cid]; if (!ch) return;
+  if (!confirm(`"${ch.name}" kanalı silinsin mi?`)) return;
+  if (st.voice && st.voice.sid === st.sid && st.voice.cid === cid) await leaveVoice();
+  await Backend.remove(`servers/${st.sid}/channels/${cid}`).catch((e) => toast(e.message));
+}
+
+function renderChannels() {
+  const srv = st.sid && st.servers[st.sid];
+  $('#serverName').textContent = srv ? srv.name : 'Sunucu yok';
+  $('#inviteBox').classList.toggle('hidden', !srv);
+  $('#inviteCode').textContent = st.sid || '';
+  $('#addChannelBtn').classList.toggle('hidden', !srv);
+  $('#noServer').classList.toggle('hidden', !!srv || Object.keys(st.servers).length > 0);
+  const box = $('#channelList'); box.innerHTML = '';
+  if (!srv) return;
+  const chans = Object.entries(srv.channels || {}).sort((a, b) => (a[1].order || 0) - (b[1].order || 0));
+  for (const [cid, ch] of chans) {
+    const inThis = st.voice && st.voice.sid === st.sid && st.voice.cid === cid;
+    const wrap = document.createElement('div'); wrap.className = 'chan' + (inThis ? ' active' : '');
+    const row = document.createElement('div'); row.className = 'chan-row';
+    row.innerHTML = '<span>🔊</span><span class="cname"></span>';
+    row.querySelector('.cname').textContent = ch.name;
+    if (srv.owner === st.user.uid) {
+      const del = document.createElement('button'); del.className = 'del'; del.textContent = '✕'; del.title = 'Kanalı sil';
+      del.onclick = (e) => { e.stopPropagation(); deleteChannel(cid); };
+      row.append(del);
+    }
+    row.onclick = () => joinVoice(st.sid, cid);
+    wrap.append(row);
+    const users = Object.entries((st.presence && st.presence[cid]) || {});
+    for (const [uid, p] of users) {
+      const u = document.createElement('div'); u.className = 'chan-user'; u.dataset.uid = uid;
+      const isMe = uid === st.user.uid;
+      const m = !isMe && inThis ? [...st.members.values()].find((x) => x.uid === uid) : null;
+      const speakId = isMe ? 'me' : m && m.id;
+      if (speakId && st.speaking.get(speakId)) u.classList.add('speaking');
+      const av = document.createElement('div'); av.className = 'avatar'; fillAvatar(av, p.name || '?', p.photo);
+      const nm = document.createElement('div'); nm.className = 'name'; nm.textContent = p.name || '?';
+      const fl = document.createElement('div'); fl.className = 'flags';
+      let f = '';
+      if (m && m.streams.screen) f += '<span class="badge">CANLI</span> ';
+      if (m && m.streams.camera) f += '📷 ';
+      if (isMe && st.screen) f += '<span class="badge">CANLI</span> ';
+      f += p.deaf ? '🔇' : p.muted ? '🚫🎤' : '';
+      fl.innerHTML = f;
+      u.append(av, nm, fl);
+      if (m) {
+        const vol = document.createElement('input');
+        vol.type = 'range'; vol.min = 0; vol.max = 100; vol.value = Math.round(m.volume * 100); vol.className = 'vol';
+        vol.oninput = () => { m.volume = vol.value / 100; applyMemberVolume(m); };
+        vol.onclick = (e) => e.stopPropagation();
+        u.append(vol);
+        u.title = 'Ses seviyesi için tıkla';
+        u.onclick = () => u.classList.toggle('showvol');
+      }
+      wrap.append(u);
+    }
+    box.append(wrap);
+  }
+}
+
+// ---------- PeerJS ----------
+function setConn(state) {
+  const d = $('#connDot'); d.className = 'dot ' + state;
+  d.title = { ok: 'Bağlı', wait: 'Bağlanıyor…', bad: 'Bağlantı yok' }[state];
+}
+
+function ensurePeer() {
+  if (st.peerReady) return st.peerReady;
+  st.peerReady = new Promise((resolve) => {
+    const opts = { config: ICE, debug: 1, ...safeParse(localStorage.getItem('oyunses-server')) };
+    const peer = new Peer('os-' + makeCode(12).toLowerCase(), opts);
+    st.peer = peer;
+    peer.on('open', (id) => { st.myPeerId = id; setConn('ok'); resolve(id); });
+    peer.on('connection', (conn) => {
+      if (!st.voice) { conn.on('open', () => conn.close()); return; }
+      setupConn(conn);
+    });
+    peer.on('call', (call) => { if (!st.voice) { call.close(); return; } onCall(call); });
+    peer.on('disconnected', () => {
+      setConn('wait');
+      setTimeout(() => { if (!peer.destroyed && peer.disconnected) try { peer.reconnect(); } catch {} }, 2000);
+    });
+    peer.on('error', (err) => {
+      console.warn('peer error', err.type, err.message);
+      if (err.type === 'unavailable-id') { peer.destroy(); st.peerReady = null; ensurePeer().then(resolve); return; }
+      if (err.type === 'peer-unavailable') return;
+      if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) { setConn('bad'); return; }
+    });
+  });
+  return st.peerReady;
+}
+
+// ---------- ses kanalı ----------
+async function joinVoice(sid, cid) {
+  if (st.voice && st.voice.sid === sid && st.voice.cid === cid) return;
+  if (st.joining) return;
+  st.joining = true;
+  try {
+    if (st.voice) await leaveVoice(true);
+    if (!st.mic) { st.mic = await getMic(); watchLevel('me', st.mic); applyAudioState(false); }
+    await ensurePeer();
+    st.voice = { sid, cid };
+    const path = `presence/${sid}/${cid}/${st.user.uid}`;
+    await Backend.removeOnDisconnect(path);
+    await Backend.set(path, { name: myName(), photo: st.user.photo || '', peerId: st.myPeerId, muted: st.muted || st.deaf, deaf: st.deaf, at: Date.now() });
+    st.voiceUnsub = Backend.on(`presence/${sid}/${cid}`, (val) => { st.voicePresence = val || {}; syncVoicePeers(); });
+    beep('join');
+    $('#chatLog').innerHTML = '';
+    if (!st.ovVisible) toggleOverlay(true);
+  } catch (e) {
+    toast('Kanala girilemedi: ' + e.message);
+    st.voice = null;
+  } finally { st.joining = false; }
+  renderAll();
+}
+
+async function leaveVoice(switching) {
+  if (!st.voice) return;
+  const { sid, cid } = st.voice;
+  if (st.voiceUnsub) { st.voiceUnsub(); st.voiceUnsub = null; }
+  broadcast({ t: 'bye' });
+  stopShare('screen'); stopShare('camera');
+  for (const id of [...st.members.keys()]) leaveMember(id, true);
+  st.voice = null; st.voicePresence = {};
+  const path = `presence/${sid}/${cid}/${st.user.uid}`;
+  Backend.cancelOnDisconnect(path).catch(() => {});
+  await Backend.remove(path).catch(() => {});
+  if (!switching) {
+    beep('leave');
+    if (st.mic) { st.mic.getTracks().forEach((t) => t.stop()); st.mic = null; unwatch('me'); }
+  }
+  renderAll();
+}
+
+// kim kimi arar: iki kişiden kimliği büyük olan bağlantıyı başlatır (çift bağlantı olmasın)
+function syncVoicePeers() {
+  if (!st.voice) return;
+  const want = new Map();
+  for (const [uid, p] of Object.entries(st.voicePresence)) {
+    if (uid === st.user.uid || !p || !p.peerId) continue;
+    want.set(p.peerId, { uid, ...p });
+  }
+  for (const [pid, p] of want) {
+    const m = member(pid); m.uid = p.uid;
+    if (!m.ready) { m.name = p.name || m.name; m.photo = p.photo || ''; }
+    m.muted = !!p.muted; m.deaf = !!p.deaf;
+    if (!m.conn && st.myPeerId > pid) connectTo(pid);
+  }
+  const now = Date.now();
+  for (const [pid, m] of [...st.members]) {
+    if (!want.has(pid) && now - m.created > 8000) leaveMember(pid);
+  }
+  renderChannels(); renderOverlayNames();
 }
 
 // ---------- üyeler ----------
 function member(id) {
   let m = st.members.get(id);
   if (!m) {
-    m = { id, name: '…', ready: false, muted: false, deaf: false, conn: null, voice: null, calls: {}, out: {}, streams: {}, audio: null, volume: 1 };
+    m = { id, uid: null, name: '…', photo: '', ready: false, muted: false, deaf: false, conn: null, voice: null, calls: {}, out: {}, streams: {}, audio: null, volume: 1, created: Date.now() };
     st.members.set(id, m);
   }
   return m;
-}
-
-function renderMembers() {
-  const list = $('#memberList'); list.innerHTML = '';
-  const rows = [{ id: 'me', name: S.name, me: true, muted: st.muted, deaf: st.deaf, streams: { screen: st.screen, camera: st.cam } }, ...readyMembers()];
-  for (const r of rows) {
-    const el = document.createElement('div');
-    el.className = 'member' + (st.speaking.get(r.id) ? ' speaking' : '');
-    el.dataset.id = r.id;
-    const av = document.createElement('div'); av.className = 'avatar'; av.style.background = color(r.name); av.textContent = initial(r.name);
-    const nm = document.createElement('div'); nm.className = 'name'; nm.textContent = r.name + (r.me ? ' (sen)' : '');
-    const fl = document.createElement('div'); fl.className = 'flags';
-    let flags = '';
-    if (r.streams && (r.streams.screen)) flags += '<span class="badge">CANLI</span> ';
-    if (r.streams && (r.streams.camera)) flags += '📷 ';
-    flags += r.deaf ? '🔇' : r.muted ? '🚫🎤' : '';
-    fl.innerHTML = flags;
-    el.append(av, nm, fl);
-    if (!r.me) {
-      el.title = 'Ses seviyesi için tıkla';
-      const vol = document.createElement('input');
-      vol.type = 'range'; vol.min = 0; vol.max = 100; vol.value = Math.round(r.volume * 100); vol.className = 'vol';
-      vol.oninput = () => { r.volume = vol.value / 100; applyMemberVolume(r); };
-      vol.onclick = (e) => e.stopPropagation();
-      el.append(vol);
-      el.onclick = () => el.classList.toggle('showvol');
-    }
-    list.append(el);
-  }
 }
 
 function applyMemberVolume(m) {
@@ -222,7 +549,7 @@ function applyMemberVolume(m) {
   document.querySelectorAll(`.tile[data-owner="${CSS.escape(m.id)}"] video`).forEach((v) => { v.volume = m.volume; });
 }
 
-function leaveMember(id) {
+function leaveMember(id, silent) {
   const m = st.members.get(id); if (!m) return;
   st.members.delete(id);
   try { m.voice && m.voice.close(); } catch {}
@@ -231,100 +558,39 @@ function leaveMember(id) {
   if (m.audio) { m.audio.srcObject = null; m.audio.remove(); }
   unwatch(id); st.speaking.delete(id);
   if (st.ovSource && st.ovSource.owner === id) st.ovSource = null;
-  if (m.ready) { beep('leave'); sysChat(`${m.name} ayrıldı`); }
-  renderAll();
+  if (m.ready && !silent) { beep('leave'); sysChat(`${m.name} ayrıldı`); }
+  if (!silent) renderAll();
 }
 
-function renderAll() { renderMembers(); renderTiles(); renderOverlay(); updateButtons(); }
+function renderAll() {
+  document.body.classList.toggle('novoice', !st.voice);
+  const srv = st.voice && st.servers[st.voice.sid];
+  const ch = srv && srv.channels && srv.channels[st.voice.cid];
+  $('#voiceBar').classList.toggle('hidden', !st.voice);
+  $('#vbChannel').textContent = ch ? `${ch.name} / ${srv.name}` : '';
+  $('#chanTitle').textContent = ch ? '🔊 ' + ch.name : 'OyunSes';
+  $('#emptyText').textContent = st.voice ? 'Sesli sohbettesin.' : 'Soldan bir ses kanalına tıkla, sese gir.';
+  $('#meStatus').textContent = st.deaf ? 'Ses kapalı' : st.muted ? 'Mikrofon kapalı' : st.voice ? 'Seste' : 'Çevrimiçi';
+  renderChannels(); renderTiles(); renderOverlay(); updateButtons();
+}
 
 // ---------- bağlantılar ----------
-function makeCode() {
-  const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = '';
-  for (let i = 0; i < 6; i++) s += a[Math.floor(Math.random() * a.length)];
-  return s;
-}
-
-function setConn(state) {
-  const d = $('#connDot'); d.className = 'dot ' + state;
-  d.title = { ok: 'Bağlı', wait: 'Bağlanıyor…', bad: 'Bağlantı yok' }[state];
-}
-
-async function start(host) {
-  const name = $('#nameInput').value.trim();
-  if (!name) { $('#joinError').textContent = 'Önce adını yaz.'; return; }
-  const code = $('#codeInput').value.trim().toUpperCase();
-  if (!host && code.length !== 6) { $('#joinError').textContent = 'Oda kodu 6 karakter olmalı.'; return; }
-  S.name = name.slice(0, 20); S.micId = $('#micSelectJoin').value; save();
-  $('#joinError').textContent = 'Bağlanıyor…';
-  $('#createBtn').disabled = $('#joinBtn').disabled = true;
-  st.mic = await getMic();
-  watchLevel('me', st.mic);
-  st.isHost = host;
-  createPeer(host ? makeCode() : code);
-}
-
-// İsteğe bağlı: kendi PeerJS sunucun varsa localStorage 'oyunses-server' içine {"host":"..","port":9000,"path":"/","secure":false} yaz.
-const SERVER = safeParse(localStorage.getItem('oyunses-server'));
-
-function createPeer(code) {
-  st.code = code;
-  const opts = { config: ICE, debug: 1, ...SERVER };
-  const peer = st.isHost ? new Peer(PREFIX + code, opts) : new Peer(opts);
-  st.peer = peer;
-
-  peer.on('open', (id) => {
-    st.myId = id; setConn('ok');
-    if (!st.entered) {
-      st.entered = true; enterApp();
-      if (!st.isHost) connectTo(PREFIX + st.code);
-    }
-  });
-  peer.on('connection', setupConn);
-  peer.on('call', onCall);
-  peer.on('disconnected', () => {
-    setConn('wait');
-    setTimeout(() => { if (!peer.destroyed && peer.disconnected) try { peer.reconnect(); } catch {} }, 2000);
-  });
-  peer.on('error', (err) => {
-    console.warn('peer error', err.type, err);
-    if (err.type === 'unavailable-id' && st.isHost && !st.entered) { peer.destroy(); return createPeer(makeCode()); }
-    if (err.type === 'peer-unavailable') {
-      const host = st.members.get(PREFIX + st.code);
-      if (!st.isHost && (!host || !host.ready)) {
-        sessionStorage.setItem('joinErr', 'Oda bulunamadı. Kodu kontrol et; odayı kuran kişinin uygulaması açık olmalı.');
-        return leave();
-      }
-      return;
-    }
-    if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) {
-      setConn('bad');
-      if (!st.entered) { $('#joinError').textContent = 'Sunucuya bağlanılamadı. İnternetini kontrol edip tekrar dene.'; $('#createBtn').disabled = $('#joinBtn').disabled = false; }
-      return;
-    }
-    toast('Bağlantı hatası: ' + err.type);
-  });
-}
-
 function connectTo(id) {
-  if (id === st.myId) return;
-  const existing = st.members.get(id);
-  if (existing && existing.conn && existing.conn.open) return;
+  if (id === st.myPeerId || !st.peer) return;
+  const m = member(id);
+  if (m.conn && m.conn.open) return;
   const conn = st.peer.connect(id, { reliable: true });
   setupConn(conn);
-  callVoice(id);
+  const call = st.peer.call(id, st.mic, { metadata: { kind: 'voice' } });
+  if (call) bindCall(m, call, 'voice');
 }
 
 function setupConn(conn) {
   const m = member(conn.peer);
-  if (m.conn && m.conn !== conn && m.conn.open) { /* zaten bağlı; yenisini de kabul et */ }
   m.conn = conn;
   conn.on('open', () => {
     m.lastSeen = Date.now();
-    send(conn, { t: 'hello', name: S.name, muted: st.muted || st.deaf, deaf: st.deaf });
-    if (st.isHost) {
-      const ids = readyMembers().filter((x) => x.id !== conn.peer).map((x) => x.id);
-      send(conn, { t: 'peers', ids });
-    }
+    send(conn, { t: 'hello', uid: st.user.uid, name: myName(), photo: st.user.photo || '', muted: st.muted || st.deaf, deaf: st.deaf });
   });
   conn.on('data', (d) => onData(m, d));
   conn.on('close', () => { if (m.conn === conn) leaveMember(m.id); });
@@ -339,19 +605,17 @@ function onData(m, d) {
     case 'bye': leaveMember(m.id); break;
     case 'hello': {
       const first = !m.ready;
-      m.ready = true; m.name = String(d.name || 'Misafir').slice(0, 20); m.muted = !!d.muted; m.deaf = !!d.deaf;
+      m.ready = true; m.uid = String(d.uid || m.uid || ''); m.name = String(d.name || 'Misafir').slice(0, 32);
+      m.photo = String(d.photo || ''); m.muted = !!d.muted; m.deaf = !!d.deaf;
       if (first) {
-        beep('join'); sysChat(`${m.name} katıldı`);
+        beep('join'); sysChat(`${m.name} kanala girdi`);
         if (st.screen) sendStream(m.id, 'screen');
         if (st.cam) sendStream(m.id, 'camera');
       }
       renderAll(); break;
     }
-    case 'peers':
-      for (const id of d.ids || []) if (typeof id === 'string') connectTo(id);
-      break;
     case 'state':
-      m.muted = !!d.muted; m.deaf = !!d.deaf; renderMembers(); renderOverlayNames(); break;
+      m.muted = !!d.muted; m.deaf = !!d.deaf; renderChannels(); renderOverlayNames(); break;
     case 'stream-end': {
       const c = m.calls[d.kind]; if (c) { try { c.close(); } catch {} }
       delete m.calls[d.kind]; delete m.streams[d.kind];
@@ -368,18 +632,13 @@ function onData(m, d) {
   }
 }
 
-// Bağlantı kontrolü: 2 sn'de bir sinyal; 10 sn ses gelmeyen kişi düşmüş sayılır
+// bağlantı kontrolü: 2 sn'de bir sinyal; 12 sn ses gelmeyen kişi düşmüş sayılır
 setInterval(() => {
-  if (!st.entered) return;
+  if (!st.voice) return;
   broadcast({ t: 'ping' });
   const now = Date.now();
-  for (const m of [...st.members.values()]) if (m.lastSeen && now - m.lastSeen > 10000) leaveMember(m.id);
+  for (const m of [...st.members.values()]) if (m.lastSeen && now - m.lastSeen > 12000) leaveMember(m.id);
 }, 2000);
-
-function callVoice(id) {
-  const call = st.peer.call(id, st.mic, { metadata: { kind: 'voice' } });
-  if (call) bindCall(member(id), call, 'voice');
-}
 
 function onCall(call) {
   const kind = (call.metadata && call.metadata.kind) || 'voice';
@@ -426,7 +685,7 @@ function attachAudio(m, stream) {
 // ---------- ses aç/kapa ----------
 function toggleMute() {
   if (st.deaf) { st.deaf = false; st.muted = false; } else st.muted = !st.muted;
-  applyAudioState(true);
+  applyAudioState(true); save();
 }
 function toggleDeaf() { st.deaf = !st.deaf; applyAudioState(true); }
 function applyAudioState(withBeep) {
@@ -436,8 +695,11 @@ function applyAudioState(withBeep) {
   document.querySelectorAll('.tile video').forEach((v) => { if (v.dataset.owner !== 'me') v.muted = st.deaf; });
   if (withBeep) beep(micOn ? 'on' : 'off');
   broadcast({ t: 'state', muted: !micOn, deaf: st.deaf });
-  $('#meStatus').textContent = st.deaf ? 'Ses kapalı' : st.muted ? 'Mikrofon kapalı' : 'Ses bağlı';
-  updateButtons(); renderMembers(); renderOverlayNames();
+  if (st.voice && st.user) {
+    Backend.update(`presence/${st.voice.sid}/${st.voice.cid}/${st.user.uid}`, { muted: !micOn, deaf: st.deaf }).catch(() => {});
+  }
+  $('#meStatus').textContent = st.deaf ? 'Ses kapalı' : st.muted ? 'Mikrofon kapalı' : st.voice ? 'Seste' : 'Çevrimiçi';
+  updateButtons(); renderOverlayNames();
 }
 
 // ---------- ekran / kamera ----------
@@ -459,6 +721,7 @@ function pickSource(list) {
 
 async function toggleScreen() {
   if (st.screen) return stopShare('screen');
+  if (!st.voice) return toast('Önce bir ses kanalına gir.');
   let list;
   try { list = await window.native.getSources(); } catch { return toast('Ekran listesi alınamadı.'); }
   const src = await pickSource(list);
@@ -485,6 +748,7 @@ async function toggleScreen() {
 
 async function toggleCam() {
   if (st.cam) return stopShare('camera');
+  if (!st.voice) return toast('Önce bir ses kanalına gir.');
   try {
     st.cam = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } }, audio: false });
   } catch { return toast('Kamera açılamadı.'); }
@@ -570,7 +834,8 @@ body.right #wrap{align-items:flex-end}
 #names{display:flex;flex-direction:column;gap:3px}
 body.right #names{align-items:flex-end}
 .u{display:flex;align-items:center;gap:6px;background:rgba(17,18,20,.78);color:#fff;padding:2px 10px 2px 2px;border-radius:14px;font-size:13px;font-weight:600;text-shadow:0 1px 2px #000;transition:background .1s}
-.av{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;box-shadow:0 0 0 2px transparent}
+.av{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;box-shadow:0 0 0 2px transparent;overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover}
 .u.sp{background:rgba(35,165,90,.55)}
 .u.sp .av{box-shadow:0 0 0 2px #23a55a}
 #note{background:rgba(17,18,20,.85);color:#fff;font-size:12px;padding:5px 9px;border-radius:6px;display:none;max-width:100%;word-wrap:break-word}
@@ -608,13 +873,13 @@ function renderOverlayNames() {
   const d = ovDoc(); if (!d) return;
   const box = d.getElementById('names'); if (!box) return;
   box.innerHTML = '';
-  if (S.ovNames === 'none') return;
-  const rows = [{ id: 'me', name: S.name, muted: st.muted || st.deaf, deaf: st.deaf }, ...readyMembers()];
+  if (S.ovNames === 'none' || !st.voice || !st.user) return;
+  const rows = [{ id: 'me', name: myName(), photo: st.user.photo, muted: st.muted || st.deaf, deaf: st.deaf }, ...readyMembers()];
   for (const r of rows) {
     const sp = !!st.speaking.get(r.id);
     if (S.ovNames === 'speaking' && !sp) continue;
     const u = d.createElement('div'); u.className = 'u' + (sp ? ' sp' : '');
-    const av = d.createElement('div'); av.className = 'av'; av.style.background = color(r.name); av.textContent = initial(r.name);
+    const av = d.createElement('div'); av.className = 'av'; fillAvatar(av, r.name, r.photo);
     const n = d.createElement('span'); n.textContent = r.name + (r.deaf ? '  🔇' : r.muted ? '  🚫🎤' : '');
     u.append(av, n); box.append(u);
   }
@@ -777,29 +1042,6 @@ function updateButtons() {
   $('#screenBtn').querySelector('span').textContent = st.screen ? 'Durdur' : 'Ekran';
 }
 
-function enterApp() {
-  $('#join').classList.add('hidden');
-  $('#app').classList.remove('hidden');
-  $('#roomCode').textContent = st.code;
-  $('#meName').textContent = S.name;
-  $('#meAvatar').textContent = initial(S.name);
-  $('#meAvatar').style.background = color(S.name);
-  openOverlay();
-  registerHotkeys();
-  renderAll();
-  sysChat(st.isHost ? `Oda kuruldu. Kodu arkadaşına gönder: ${st.code}` : 'Odaya bağlanılıyor…');
-}
-
-function leave() {
-  broadcast({ t: 'bye' });
-  try { st.screen && st.screen.getTracks().forEach((t) => t.stop()); } catch {}
-  try { st.cam && st.cam.getTracks().forEach((t) => t.stop()); } catch {}
-  try { st.peer && st.peer.destroy(); } catch {}
-  try { st.ov && st.ov.close(); } catch {}
-  window.native.setShortcuts({});
-  location.reload();
-}
-
 function openSettings() {
   $('#threshold').value = S.threshold;
   $('#noiseSup').checked = S.noiseSup;
@@ -809,27 +1051,42 @@ function openSettings() {
   buildHotkeyGrid();
   fillDevices();
   $('#settings').classList.remove('hidden');
+  if (!st.mic) { // ayarlarda mikrofon seviyesini görebilmek için
+    getMic().then((s) => { if (!st.mic && !$('#settings').classList.contains('hidden')) { st.testMic = s; watchLevel('me', s); } else s.getTracks().forEach((t) => t.stop()); });
+  }
+}
+function closeSettings() {
+  $('#settings').classList.add('hidden');
+  if (st.testMic) { st.testMic.getTracks().forEach((t) => t.stop()); st.testMic = null; if (!st.mic) unwatch('me'); }
 }
 
 function bindUI() {
-  $('#nameInput').value = S.name;
-  $('#createBtn').onclick = () => start(true);
-  $('#joinBtn').onclick = () => start(false);
-  $('#codeInput').onkeydown = (e) => { if (e.key === 'Enter') start(false); };
-  $('#nameInput').onkeydown = (e) => { if (e.key === 'Enter') $('#codeInput').value ? start(false) : start(true); };
+  $('#googleBtn').onclick = doLogin;
+  $('#inviteBox').onclick = () => { navigator.clipboard.writeText(st.sid || '').then(() => toast('Davet kodu kopyalandı — arkadaşına gönder')).catch(() => {}); };
+  $('#addServerBtn').onclick = () => { $('#serverError').textContent = ''; $('#serverModal').classList.remove('hidden'); $('#newServerName').focus(); };
+  $('#serverCancel').onclick = () => $('#serverModal').classList.add('hidden');
+  $('#createServerBtn').onclick = createServer;
+  $('#joinServerBtn').onclick = joinServer;
+  $('#newServerName').onkeydown = (e) => { if (e.key === 'Enter') createServer(); };
+  $('#joinCode').onkeydown = (e) => { if (e.key === 'Enter') joinServer(); };
+  $('#addChannelBtn').onclick = () => { $('#channelModal').classList.remove('hidden'); $('#newChannelName').focus(); };
+  $('#channelCancel').onclick = () => $('#channelModal').classList.add('hidden');
+  $('#channelCreate').onclick = addChannel;
+  $('#newChannelName').onkeydown = (e) => { if (e.key === 'Enter') addChannel(); };
+  $('#vbLeave').onclick = () => leaveVoice();
+  $('#leaveBtn').onclick = () => leaveVoice();
+  $('#logoutBtn').onclick = logout;
 
-  $('#roomCodeBox').onclick = () => { navigator.clipboard.writeText(st.code || '').then(() => toast('Oda kodu kopyalandı')).catch(() => {}); };
   $('#muteBtn').onclick = toggleMute;
   $('#deafBtn').onclick = toggleDeaf;
   $('#settingsBtn').onclick = openSettings;
-  $('#settingsClose').onclick = () => $('#settings').classList.add('hidden');
+  $('#settingsClose').onclick = closeSettings;
   $('#camBtn').onclick = toggleCam;
   $('#screenBtn').onclick = toggleScreen;
   $('#movieBtn').onclick = () => (st.movie ? closeMovie() : $('#movieFile').click());
   $('#movieFile').onchange = (e) => { const f = e.target.files[0]; if (f) loadMovie(f); e.target.value = ''; };
   $('#overlayBtn').onclick = () => toggleOverlay();
   $('#editOvBtn').onclick = () => toggleEdit();
-  $('#leaveBtn').onclick = leave;
 
   $('#mvPlay').onclick = () => mvDo('toggle');
   $('#mvSeek').oninput = () => { seeking = true; };
@@ -842,11 +1099,10 @@ function bindUI() {
 
   $('#chatInput').onkeydown = (e) => {
     if (e.key !== 'Enter') return;
-    const text = e.target.value.trim(); if (!text) return;
-    broadcast({ t: 'chat', text }); addChat(S.name, text); e.target.value = '';
+    const text = e.target.value.trim(); if (!text || !st.voice) return;
+    broadcast({ t: 'chat', text }); addChat(myName(), text); e.target.value = '';
   };
 
-  // ayarlar
   $('#micSelect').onchange = () => { S.micId = $('#micSelect').value; save(); switchMic(); };
   $('#spkSelect').onchange = () => { S.spkId = $('#spkSelect').value; save(); applySpeaker(); };
   $('#threshold').oninput = () => { S.threshold = +$('#threshold').value; $('#thrMark').style.left = S.threshold + '%'; save(); };
@@ -858,26 +1114,36 @@ function bindUI() {
   }
 
   window.native.onHotkey((name) => {
-    if (!st.entered) return;
+    if (!st.user) return;
     ({ mute: toggleMute, deafen: toggleDeaf, overlay: () => toggleOverlay(), edit: () => toggleEdit(), movie: () => mvDo('toggle') })[name]?.();
   });
 
   window.addEventListener('beforeunload', () => { broadcast({ t: 'bye' }); try { st.ov && st.ov.close(); } catch {} });
 }
 
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); });
+}
+
 (async function init() {
   bindUI();
+  document.body.classList.add('novoice');
   try {
     const v = await window.native.version();
     $('#joinVer').textContent = 'Sürüm ' + v; $('#verText').textContent = 'OyunSes sürüm ' + v;
   } catch {}
   window.native.onUpdateReady((v) => {
     $('#updVer').textContent = v; $('#updateBar').classList.remove('hidden');
-    if (!st.entered) { window.native.installUpdate(); } // odada değilken hemen kur
+    if (!st.voice) window.native.installUpdate(); // seste değilken hemen kur
   });
   $('#updNow').onclick = () => window.native.installUpdate();
-  const err = sessionStorage.getItem('joinErr');
-  if (err) { $('#joinError').textContent = err; sessionStorage.removeItem('joinErr'); }
-  try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach((t) => t.stop()); } catch {}
-  fillDevices();
+
+  if (localStorage.getItem('oyunses-mock')) { // yalnızca geliştirici testi
+    await loadScript('test/mock-backend.js');
+    Backend = window.makeMockBackend();
+  } else {
+    Backend = makeFirebaseBackend();
+  }
+  Backend.onConnected && Backend.onConnected((ok) => { if (st.user && !ok) setConn('wait'); });
+  Backend.onAuth(onUser);
 })();

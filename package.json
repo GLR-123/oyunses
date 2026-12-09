@@ -1,7 +1,7 @@
 {
   "name": "oyunses",
   "productName": "OyunSes",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Oyun oynarken arkadaşınla sesli sohbet, ekran paylaşımı ve overlay",
   "main": "main.js",
   "scripts": {
@@ -36,7 +36,8 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "artifactName": "OyunSes-Kurulum.exe",
-      "shortcutName": "OyunSes"
+      "shortcutName": "OyunSes",
+      "differentialPackage": true
     },
     "publish": [
       {
@@ -45,10 +46,18 @@
         "repo": "oyunses",
         "releaseType": "release"
       }
-    ]
+    ],
+    "electronLanguages": [
+      "tr",
+      "en-US"
+    ],
+    "compression": "maximum",
+    "afterPack": "build/afterPack.js"
   },
   "devDependencies": {
     "electron": "^45.6.1",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "firebase": "^11.10.0"
   }
 }

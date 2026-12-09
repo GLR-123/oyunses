@@ -1,16 +1,17 @@
 OYUNSES — KISA KULLANIM
 =======================
 
-KURULUM (ikiniz de yapacaksınız)
-1. Zip'i bir klasöre çıkar (masaüstü olabilir).
-2. Klasördeki "OyunSes.exe" dosyasını çalıştır.
-   - "Windows bilgisayarınızı korudu" uyarısı çıkarsa: "Ek bilgi" > "Yine de çalıştır".
-   - Güvenlik duvarı izin sorarsa "İzin ver" de.
+KURULUM
+1. https://github.com/GLR-123/oyunses/releases/latest adresinden OyunSes-Kurulum.exe'yi indir ve çalıştır.
+   - "Windows bilgisayarınızı korudu" çıkarsa: "Ek bilgi" > "Yine de çalıştır".
+2. Uygulama kendini otomatik günceller; bir daha indirmen gerekmez.
 
-BAĞLANMA
-1. Biriniz adını yazıp "Oda oluştur"a basar. Sol üstte 6 harflik bir KOD çıkar (tıklayınca kopyalanır).
-2. Kodu arkadaşına WhatsApp'tan bir kere at.
-3. Arkadaşın adını ve kodu yazıp "Katıl"a basar. Bu kadar, konuşmaya başlarsınız.
+GİRİŞ VE SUNUCU
+1. "Google ile giriş yap"a bas, tarayıcıda hesabını seç. Bir kere yeterli, hatırlanır.
+2. Soldaki + ile sunucu oluştur. Üstte çıkan 8 harfli DAVET KODUNU arkadaşına gönder (tıklayınca kopyalanır).
+3. Arkadaşın + > "Arkadaşının sunucusuna katıl" kısmına kodu yazar. Bunu da bir kere yapar.
+4. "SES KANALLARI" yanındaki + ile kanal ekle (örn. Farming). Kanala tıklayınca sese girersin,
+   kimin hangi kanalda olduğunu herkes görür. Çıkmak için 📞.
 
 OYUN İÇİ KISAYOLLAR (oyundan çıkmadan çalışır)
   Ctrl + Shift + M   Mikrofonu aç/kapa (bip sesiyle haber verir)

@@ -2,60 +2,63 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src * ws: wss:; media-src * blob: data: mediastream:; img-src * data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src * ws: wss:; media-src * blob: data: mediastream:; img-src * data: blob:; frame-src https://*.firebaseapp.com https://*.firebasedatabase.app">
 <title>OyunSes</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<!-- GİRİŞ EKRANI -->
-<div id="join" class="screen">
+<!-- GİRİŞ -->
+<div id="login" class="screen">
   <div class="join-card">
     <div class="logo">🎮</div>
     <h1>OyunSes</h1>
     <p class="muted">Arkadaşınla oyundan çıkmadan konuş.</p>
-    <p class="muted small" id="joinVer"></p>
-    <label>Adın</label>
-    <input id="nameInput" maxlength="20" placeholder="örn. Ahmet">
-    <label>Mikrofon</label>
-    <select id="micSelectJoin"></select>
-    <button id="createBtn" class="btn primary big">Oda oluştur</button>
-    <div class="or"><span>veya</span></div>
-    <div class="row">
-      <input id="codeInput" maxlength="6" placeholder="Oda kodu" style="text-transform:uppercase">
-      <button id="joinBtn" class="btn">Katıl</button>
-    </div>
-    <div id="joinError" class="error"></div>
+    <button id="googleBtn" class="btn google big"><span class="g">G</span> Google ile giriş yap</button>
+    <p class="muted small center">Tarayıcın açılacak, hesabını seçince buraya dönersin. Bir kere giriş yapman yeterli.</p>
+    <div id="loginError" class="error"></div>
+    <p class="muted small center" id="joinVer"></p>
   </div>
 </div>
 
 <!-- ANA EKRAN -->
 <div id="app" class="screen hidden">
+  <nav class="rail">
+    <div id="serverList"></div>
+    <button id="addServerBtn" class="rail-btn add" title="Sunucu oluştur veya katıl">+</button>
+  </nav>
+
   <aside class="sidebar">
     <div class="server-head">
-      <div>
-        <div class="server-name">OyunSes Odası</div>
-        <div class="room-code" id="roomCodeBox" title="Kopyalamak için tıkla">Kod: <b id="roomCode">------</b> <span class="copy">📋</span></div>
+      <div class="sh-text">
+        <div class="server-name" id="serverName">Sunucu yok</div>
+        <div class="room-code hidden" id="inviteBox" title="Kopyalamak için tıkla">Davet kodu: <b id="inviteCode"></b> 📋</div>
       </div>
       <span id="connDot" class="dot wait" title="Bağlantı"></span>
     </div>
 
-    <div class="channel">
-      <div class="channel-title">🔊 Sesli Sohbet</div>
-      <div id="memberList"></div>
+    <div class="channels">
+      <div class="channel-title"><span>SES KANALLARI</span><button id="addChannelBtn" class="mini" title="Kanal ekle">+</button></div>
+      <div id="channelList"></div>
+      <div id="noServer" class="muted small pad hidden">Soldaki <b>+</b> ile bir sunucu oluştur ya da arkadaşının davet koduyla katıl.</div>
+    </div>
+
+    <div id="voiceBar" class="voice-bar hidden">
+      <div><div class="vb-title">Ses bağlı</div><div class="vb-sub" id="vbChannel"></div></div>
+      <button id="vbLeave" class="icon-btn" title="Bağlantıyı kes">📞</button>
     </div>
 
     <div class="user-panel">
       <div class="me">
         <div class="avatar" id="meAvatar"></div>
-        <div>
+        <div class="me-text">
           <div class="me-name" id="meName"></div>
-          <div class="me-status" id="meStatus">Ses bağlı</div>
+          <div class="me-status" id="meStatus">Çevrimiçi</div>
         </div>
       </div>
       <div class="icons">
-        <button id="muteBtn" class="icon-btn" title="Mikrofon (Ctrl+Shift+M)">🎤</button>
-        <button id="deafBtn" class="icon-btn" title="Kulaklık (Ctrl+Shift+D)">🎧</button>
+        <button id="muteBtn" class="icon-btn" title="Mikrofon">🎤</button>
+        <button id="deafBtn" class="icon-btn" title="Kulaklık">🎧</button>
         <button id="settingsBtn" class="icon-btn" title="Ayarlar">⚙️</button>
       </div>
     </div>
@@ -63,16 +66,16 @@
 
   <main class="content">
     <div class="topbar">
-      <span>🔊 Sesli Sohbet</span>
-      <span class="update hidden" id="updateBar">Yeni sürüm <b id="updVer"></b> hazır — uygulamayı kapatınca kurulacak. <button class="btn small primary" id="updNow">Şimdi yeniden başlat</button></span>
+      <span id="chanTitle">OyunSes</span>
+      <span class="update hidden" id="updateBar">Yeni sürüm <b id="updVer"></b> hazır — kapatınca kurulacak. <button class="btn small primary" id="updNow">Şimdi yeniden başlat</button></span>
       <span class="hint" id="hotkeyHint"></span>
     </div>
 
     <div id="stage">
       <div id="emptyStage" class="empty">
         <div class="big-emoji">🎧</div>
-        <div>Sesli sohbete bağlısın. Oyuna dönebilirsin.</div>
-        <div class="muted small">Kodu arkadaşına gönder; o da “Katıl”a basınca ikiniz konuşmaya başlarsınız.</div>
+        <div id="emptyText">Soldan bir ses kanalına tıkla, sese gir.</div>
+        <div class="muted small" id="emptySub">Kanaldayken oyuna dönebilirsin; kısayollarla mikrofonunu açıp kapatırsın.</div>
       </div>
       <div id="tiles" class="tiles"></div>
     </div>
@@ -88,21 +91,43 @@
       <button class="btn small danger" id="mvClose">✕</button>
     </div>
 
-    <div class="controls">
-      <button id="camBtn" class="ctrl" title="Kamera">📷<span>Kamera</span></button>
-      <button id="screenBtn" class="ctrl" title="Ekran paylaş">🖥️<span>Ekran</span></button>
+    <div class="controls" id="controls">
+      <button id="camBtn" class="ctrl voice-only" title="Kamera">📷<span>Kamera</span></button>
+      <button id="screenBtn" class="ctrl voice-only" title="Ekran paylaş">🖥️<span>Ekran</span></button>
       <button id="movieBtn" class="ctrl" title="Köşede film aç">🎬<span>Film</span></button>
-      <button id="overlayBtn" class="ctrl on" title="Overlay aç/kapa (Ctrl+Shift+O)">🪟<span>Overlay</span></button>
-      <button id="editOvBtn" class="ctrl" title="Overlay'i taşı (Ctrl+Shift+E)">✋<span>Taşı</span></button>
-      <button id="leaveBtn" class="ctrl danger" title="Ayrıl">📞<span>Ayrıl</span></button>
+      <button id="overlayBtn" class="ctrl on" title="Overlay aç/kapa">🪟<span>Overlay</span></button>
+      <button id="editOvBtn" class="ctrl" title="Overlay'i taşı">✋<span>Taşı</span></button>
+      <button id="leaveBtn" class="ctrl danger voice-only" title="Sesten çık">📞<span>Çık</span></button>
       <input type="file" id="movieFile" accept="video/*,.mkv" hidden>
     </div>
 
-    <div class="chat">
+    <div class="chat voice-only-block" id="chatBox">
       <div id="chatLog" class="chat-log"></div>
-      <input id="chatInput" placeholder="Mesaj yaz (Enter)..." maxlength="300">
+      <input id="chatInput" placeholder="Kanala mesaj yaz (Enter)..." maxlength="300">
     </div>
   </main>
+</div>
+
+<!-- SUNUCU EKLE -->
+<div id="serverModal" class="modal hidden">
+  <div class="modal-card">
+    <h2>Sunucu</h2>
+    <h3>Yeni sunucu oluştur</h3>
+    <div class="row"><input id="newServerName" maxlength="30" placeholder="örn. Bizim Ekip"><button class="btn primary" id="createServerBtn">Oluştur</button></div>
+    <h3>Arkadaşının sunucusuna katıl</h3>
+    <div class="row"><input id="joinCode" maxlength="8" placeholder="Davet kodu" style="text-transform:uppercase"><button class="btn" id="joinServerBtn">Katıl</button></div>
+    <div id="serverError" class="error"></div>
+    <div class="modal-foot"><button class="btn" id="serverCancel">Kapat</button></div>
+  </div>
+</div>
+
+<!-- KANAL EKLE -->
+<div id="channelModal" class="modal hidden">
+  <div class="modal-card small-card">
+    <h2>Ses kanalı ekle</h2>
+    <input id="newChannelName" maxlength="24" placeholder="örn. Farming" style="width:100%">
+    <div class="modal-foot"><button class="btn" id="channelCancel">İptal</button><button class="btn primary" id="channelCreate">Ekle</button></div>
+  </div>
 </div>
 
 <!-- EKRAN SEÇİCİ -->
@@ -111,7 +136,7 @@
     <h2>Ne paylaşılsın?</h2>
     <div id="sourceList" class="sources"></div>
     <div class="modal-foot">
-      <label class="chk"><input type="checkbox" id="shareAudio"> Bilgisayar sesini de paylaş (film için)</label>
+      <label class="chk"><input type="checkbox" id="shareAudio"> Bilgisayar sesini de paylaş</label>
       <select id="shareQuality">
         <option value="720">720p 30fps (önerilen)</option>
         <option value="1080">1080p 30fps</option>
@@ -130,7 +155,7 @@
       <label>Mikrofon</label><select id="micSelect"></select>
       <label>Hoparlör / Kulaklık</label><select id="spkSelect"></select>
       <label>Konuşma hassasiyeti</label>
-      <div class="meter-wrap"><div class="meter"><div id="micMeter"></div><div id="thrMark"></div></div><input type="range" id="threshold" min="1" max="60" value="12"></div>
+      <div class="meter-wrap"><div class="meter"><div id="micMeter"></div><div id="thrMark"></div></div><input type="range" id="threshold" min="1" max="60" value="10"></div>
       <label>Gürültü engelleme</label><label class="chk"><input type="checkbox" id="noiseSup" checked> Açık</label>
     </div>
 
@@ -149,13 +174,18 @@
     <div class="set-grid" id="hotkeyGrid"></div>
     <div id="hotkeyError" class="error"></div>
 
-    <div class="modal-foot"><span class="muted small" id="verText" style="margin-right:auto"></span><button class="btn primary" id="settingsClose">Tamam</button></div>
+    <div class="modal-foot">
+      <span class="muted small" id="verText" style="margin-right:auto"></span>
+      <button class="btn danger" id="logoutBtn">Çıkış yap</button>
+      <button class="btn primary" id="settingsClose">Tamam</button>
+    </div>
   </div>
 </div>
 
 <div id="toast" class="toast hidden"></div>
 
 <script src="lib/peerjs.min.js"></script>
+<script src="lib/firebase.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
