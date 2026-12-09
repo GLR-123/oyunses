@@ -103,7 +103,8 @@ let Backend = null;
 function makeFirebaseBackend() {
   const FB = window.FB;
   const app = FB.initializeApp(FIREBASE_CONFIG);
-  const auth = FB.initializeAuth(app, { persistence: FB.indexedDBLocalPersistence });
+  // Oturum localStorage'da tutulur (Electron'da en güvenilir kalıcı depo); kapatınca açık kalır.
+  const auth = FB.initializeAuth(app, { persistence: [FB.browserLocalPersistence, FB.indexedDBLocalPersistence] });
   const db = FB.getDatabase(app);
   const r = (p) => FB.ref(db, p);
   return {
@@ -114,6 +115,8 @@ function makeFirebaseBackend() {
       const res = await window.native.googleLogin();
       if (!res.ok) throw new Error(res.error);
       await FB.signInWithCredential(auth, FB.GoogleAuthProvider.credential(null, res.accessToken));
+      localStorage.setItem('oyunses-had-session', '1');
+      await window.native.flushStorage().catch(() => {});
     },
     logout: () => FB.signOut(auth),
     on(path, cb) { return FB.onValue(r(path), (s) => cb(s.val()), (e) => console.warn('db', path, e.message)); },
@@ -253,8 +256,13 @@ async function doLogin() {
 }
 
 function onUser(u) {
+  $('#splash').classList.add('hidden');
   if (!u) {
     st.user = null;
+    if (localStorage.getItem('oyunses-had-session') && !st.loginShownOnce) {
+      $('#loginError').textContent = 'Önceki oturum açılamadı, lütfen bir kez daha giriş yap.';
+    }
+    st.loginShownOnce = true;
     $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
     return;
   }
@@ -272,6 +280,7 @@ function onUser(u) {
 
 async function logout() {
   if (!confirm('Çıkış yapılsın mı?')) return;
+  localStorage.removeItem('oyunses-had-session');
   await leaveVoice();
   try { await Backend.logout(); } catch {}
   location.reload();

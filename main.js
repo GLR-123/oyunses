@@ -137,6 +137,8 @@ function createMain() {
     win.on('closed', () => { overlayWin = null; });
   });
 
+  // kapanırken oturum bilgisinin diske yazıldığından emin ol
+  mainWin.on('close', () => { try { session.defaultSession.flushStorageData(); } catch {} });
   mainWin.on('closed', () => { mainWin = null; app.quit(); });
 }
 
@@ -168,10 +170,11 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('app-version', () => app.getVersion());
+  ipcMain.handle('flush-storage', () => { session.defaultSession.flushStorageData(); return true; });
   ipcMain.handle('google-login', async () => {
     try { return { ok: true, ...(await googleLogin()) }; } catch (e) { return { ok: false, error: e.message }; }
   });
-  ipcMain.on('install-update', () => { if (autoUpdater) autoUpdater.quitAndInstall(true, true); });
+  ipcMain.on('install-update', () => { try { session.defaultSession.flushStorageData(); } catch {} if (autoUpdater) autoUpdater.quitAndInstall(true, true); });
 
   ipcMain.handle('set-shortcuts', (e, map) => registerShortcuts(map));
 
@@ -198,5 +201,6 @@ app.whenReady().then(() => {
   setupUpdater();
 });
 
+app.on('before-quit', () => { try { session.defaultSession.flushStorageData(); } catch {} });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => app.quit());

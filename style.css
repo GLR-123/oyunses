@@ -153,3 +153,5 @@ input[type=range]{padding:0;background:transparent;accent-color:var(--accent)}
 body.novoice .voice-only{display:none} body.novoice .voice-only-block{display:none}
 .small-card{width:380px}
 .modal-card .row{display:flex;gap:8px} .modal-card .row input{flex:1}
+
+.splash{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg);z-index:5}
