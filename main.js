@@ -170,7 +170,7 @@ function registerShortcuts(map) {
 
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => {
-    cb(['media', 'display-capture', 'mediaKeySystem', 'clipboard-sanitized-write', 'notifications'].includes(permission));
+    cb(['media', 'display-capture', 'mediaKeySystem', 'clipboard-sanitized-write', 'notifications', 'fullscreen', 'pointerLock'].includes(permission));
   });
   session.defaultSession.setPermissionCheckHandler(() => true);
 

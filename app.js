@@ -744,11 +744,13 @@ async function toggleScreen() {
   if (!st.voice) return toast('Önce bir ses kanalına gir.');
   let list;
   try { list = await window.native.getSources(); } catch { return toast('Ekran listesi alınamadı.'); }
+  if (S.shareQuality && SHARE_Q[S.shareQuality]) $('#shareQuality').value = S.shareQuality;
   const src = await pickSource(list);
   if (!src) return;
-  const q = $('#shareQuality').value;
-  const [w, h] = q === '1080' ? [1920, 1080] : q === '480' ? [854, 480] : [1280, 720];
-  const video = { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: src.id, maxWidth: w, maxHeight: h, maxFrameRate: 30 } };
+  const q = SHARE_Q[$('#shareQuality').value] || SHARE_Q['720-60'];
+  S.shareQuality = $('#shareQuality').value; save();
+  st.shareQ = q;
+  const video = { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: src.id, maxWidth: q.w, maxHeight: q.h, maxFrameRate: q.fps, minFrameRate: Math.min(30, q.fps) } };
   const withAudio = $('#shareAudio').checked;
   let stream = null;
   try {
@@ -776,12 +778,48 @@ async function toggleCam() {
   renderAll();
 }
 
+// ekran paylaşım kalitesi: çözünürlük, kare hızı ve gönderim hızı (bit/sn)
+const SHARE_Q = {
+  '1080-60': { w: 1920, h: 1080, fps: 60, bps: 8000000 },
+  '720-60': { w: 1280, h: 720, fps: 60, bps: 5000000 },
+  '1080-30': { w: 1920, h: 1080, fps: 30, bps: 5000000 },
+  '720-30': { w: 1280, h: 720, fps: 30, bps: 3000000 },
+  '480-30': { w: 854, h: 480, fps: 30, bps: 1500000 },
+};
+
+// WebRTC varsayılan olarak ekranı düşük hızda gönderir; 60 FPS için sınırları yükselt
+function tuneSender(call, kind) {
+  const pc = call && call.peerConnection; if (!pc) return;
+  const q = kind === 'screen' ? (st.shareQ || SHARE_Q['720-60']) : { fps: 24, bps: 800000 };
+  const apply = () => {
+    for (const sender of pc.getSenders()) {
+      if (!sender.track || sender.track.kind !== 'video') continue;
+      const p = sender.getParameters();
+      if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+      p.encodings[0].maxBitrate = q.bps;
+      p.encodings[0].maxFramerate = q.fps;
+      p.degradationPreference = kind === 'screen' && q.fps >= 60 ? 'maintain-framerate' : 'balanced';
+      sender.setParameters(p).catch(() => {});
+    }
+  };
+  apply();
+  pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') apply(); });
+  setTimeout(apply, 1500); setTimeout(apply, 5000);
+}
+
 function sendStream(id, kind) {
   const s = kind === 'screen' ? st.screen : st.cam;
   if (!s || !st.peer) return;
   const m = member(id);
   if (m.out[kind]) { try { m.out[kind].close(); } catch {} }
   m.out[kind] = st.peer.call(id, s, { metadata: { kind } });
+  tuneSender(m.out[kind], kind);
+}
+
+// tam ekran: düğme, çift tıklama, Esc ile çıkış
+function toggleFullscreen(el) {
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+  el.requestFullscreen().catch((e) => toast('Tam ekrana geçilemedi: ' + e.message));
 }
 
 function stopShare(kind) {
@@ -823,7 +861,9 @@ function renderTiles() {
       el.dataset.key = key; el.dataset.owner = it.owner;
       el.innerHTML = '<video autoplay playsinline></video><div class="label"></div><div class="tbtns"><button data-a="ov">Köşeye al</button><button data-a="full">Tam ekran</button></div>';
       const owner = it.owner, kind = it.kind;
-      el.querySelector('[data-a=full]').onclick = () => el.querySelector('video').requestFullscreen().catch(() => {});
+      el.querySelector('[data-a=full]').onclick = (e) => { e.stopPropagation(); toggleFullscreen(el); };
+      el.ondblclick = () => toggleFullscreen(el);
+      el.title = 'Tam ekran için çift tıkla';
       el.querySelector('[data-a=ov]').onclick = () => {
         const cur = st.ovSource;
         if (cur && cur.type === 'stream' && cur.owner === owner && cur.kind === kind) st.ovSource = null;
@@ -1106,6 +1146,7 @@ function bindUI() {
   document.querySelectorAll('.set-tab[data-tab]').forEach((b) => { b.onclick = () => setSettingsTab(b.dataset.tab); });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
     if (!$('#settings').classList.contains('hidden') && !document.activeElement.classList.contains('hk')) closeSettings();
     hideUserMenu();
   });

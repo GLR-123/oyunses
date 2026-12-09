@@ -221,3 +221,7 @@ body.view-home #memberPanel, body.view-home .content{display:none}
 .upd-btns{display:flex;gap:8px}
 .progress{height:6px;background:#111;border-radius:3px;margin-top:8px;width:260px;overflow:hidden}
 #updBar{height:100%;width:0;background:var(--accent)}
+.tile:fullscreen{max-height:none;aspect-ratio:auto;border-radius:0;background:#000}
+.tile:fullscreen video{width:100vw;height:100vh}
+.tile:fullscreen .tbtns{opacity:0} .tile:fullscreen:hover .tbtns{opacity:1}
+.tile:fullscreen .label{font-size:14px}
