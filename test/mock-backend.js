@@ -17,5 +17,9 @@ window.makeMockBackend = function () {
     async remove(path) { sendMsg({ op: 'set', path, val: null }); },
     async removeOnDisconnect(path) { sendMsg({ op: 'odr', path }); },
     async cancelOnDisconnect(path) { sendMsg({ op: 'odc', path }); },
+    async setOnDisconnect(path, val) { sendMsg({ op: 'ods', path, val }); },
+    async push(path, val) { const k = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); sendMsg({ op: 'set', path: path + '/' + k, val }); },
+    onLast(path, n, cb) { return this.on(path, (v) => { const e = Object.entries(v || {}).slice(-n); cb(e.length ? Object.fromEntries(e) : null); }); },
+    onConnected(cb) { setTimeout(() => cb(true), 100); return () => {}; },
   };
 };

@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('native', {
   googleLogin: () => ipcRenderer.invoke('google-login'),
   flushStorage: () => ipcRenderer.invoke('flush-storage'),
   version: () => ipcRenderer.invoke('app-version'),
-  onUpdateReady: (cb) => ipcRenderer.on('update-ready', (e, v) => cb(v)),
+  onUpdateStatus: (cb) => ipcRenderer.on('update-status', (e, v) => cb(v)),
+  checkUpdate: () => ipcRenderer.invoke('check-update'),
+  updateState: () => ipcRenderer.invoke('update-state'),
   installUpdate: () => ipcRenderer.send('install-update'),
 });

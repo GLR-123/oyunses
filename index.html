@@ -26,11 +26,23 @@
 <!-- ANA EKRAN -->
 <div id="app" class="screen hidden">
   <nav class="rail">
+    <button id="homeBtn" class="rail-btn home" title="Arkadaşlar ve özel mesajlar">💬<span id="homeBadge" class="rail-badge hidden"></span></button>
+    <div class="rail-sep"></div>
     <div id="serverList"></div>
     <button id="addServerBtn" class="rail-btn add" title="Sunucu oluştur veya katıl">+</button>
   </nav>
 
   <aside class="sidebar">
+    <div id="homeSide" class="home-side hidden">
+      <div class="server-head"><div class="server-name">Ana sayfa</div></div>
+      <div class="channels">
+        <div class="side-item" id="friendsItem">👥 Arkadaşlar <span id="reqBadge" class="count hidden"></span></div>
+        <div class="channel-title"><span>ÖZEL MESAJLAR</span></div>
+        <div id="dmList"></div>
+        <div id="noDm" class="muted small pad">Henüz mesaj yok. Bir arkadaşına ya da sunucudaki birine tıklayıp mesaj gönder.</div>
+      </div>
+    </div>
+    <div id="serverSide" class="server-side">
     <div class="server-head">
       <div class="sh-text">
         <div class="server-name" id="serverName">Sunucu yok</div>
@@ -43,6 +55,7 @@
       <div class="channel-title"><span>SES KANALLARI</span><button id="addChannelBtn" class="mini" title="Kanal ekle">+</button></div>
       <div id="channelList"></div>
       <div id="noServer" class="muted small pad hidden">Soldaki <b>+</b> ile bir sunucu oluştur ya da arkadaşının davet koduyla katıl.</div>
+    </div>
     </div>
 
     <div id="voiceBar" class="voice-bar hidden">
@@ -69,7 +82,7 @@
   <main class="content">
     <div class="topbar">
       <span id="chanTitle">OyunSes</span>
-      <span class="update hidden" id="updateBar">Yeni sürüm <b id="updVer"></b> hazır — kapatınca kurulacak. <button class="btn small primary" id="updNow">Şimdi yeniden başlat</button></span>
+      <span class="update hidden" id="updateBar">Güncelleme hazır <button class="btn small primary" id="updNow">Kur</button></span>
       <span class="hint" id="hotkeyHint"></span>
     </div>
 
@@ -108,6 +121,29 @@
       <input id="chatInput" placeholder="Kanala mesaj yaz (Enter)..." maxlength="300">
     </div>
   </main>
+
+  <aside id="memberPanel" class="members">
+    <div id="memberList2"></div>
+  </aside>
+
+  <section id="homePanel" class="home-panel hidden">
+    <div class="topbar">
+      <span id="homeTitle">👥 Arkadaşlar</span>
+      <div class="tabs" id="friendTabs">
+        <button data-ft="online" class="tab sel">Çevrimiçi</button>
+        <button data-ft="all" class="tab">Tümü</button>
+        <button data-ft="pending" class="tab">Bekleyen <span id="reqBadge2" class="count hidden"></span></button>
+      </div>
+    </div>
+    <div id="friendsView" class="friends-view">
+      <div class="muted small pad">Arkadaş eklemek için bir sunucunun sağındaki üye listesinde kişiye tıkla, “Arkadaş ekle”yi seç.</div>
+      <div id="friendList"></div>
+    </div>
+    <div id="dmView" class="dm-view hidden">
+      <div id="dmLog" class="dm-log"></div>
+      <div class="dm-input"><input id="dmInput" maxlength="1000" placeholder="Mesaj yaz (Enter)"></div>
+    </div>
+  </section>
 </div>
 
 <!-- SUNUCU EKLE -->
@@ -151,38 +187,87 @@
 
 <!-- AYARLAR -->
 <div id="settings" class="modal hidden">
-  <div class="modal-card">
-    <h2>Ayarlar</h2>
-    <div class="set-grid">
-      <label>Mikrofon</label><select id="micSelect"></select>
-      <label>Hoparlör / Kulaklık</label><select id="spkSelect"></select>
-      <label>Konuşma hassasiyeti</label>
-      <div class="meter-wrap"><div class="meter"><div id="micMeter"></div><div id="thrMark"></div></div><input type="range" id="threshold" min="1" max="60" value="10"></div>
-      <label>Gürültü engelleme</label><label class="chk"><input type="checkbox" id="noiseSup" checked> Açık</label>
-    </div>
+  <div class="settings-card">
+    <nav class="set-nav">
+      <div class="set-nav-title">AYARLAR</div>
+      <button data-tab="account" class="set-tab sel">👤 Hesabım</button>
+      <button data-tab="voice" class="set-tab">🎤 Ses ve görüntü</button>
+      <button data-tab="overlay" class="set-tab">🪟 Overlay</button>
+      <button data-tab="keys" class="set-tab">⌨️ Kısayollar</button>
+      <button data-tab="update" class="set-tab">🔄 Güncellemeler <span id="updDot" class="count hidden">1</span></button>
+      <div class="set-nav-sep"></div>
+      <button id="logoutBtn" class="set-tab danger-text">↩ Çıkış yap</button>
+    </nav>
+    <div class="set-body">
+      <button class="set-close" id="settingsClose" title="Kapat (Esc)">✕</button>
 
-    <h3>Overlay</h3>
-    <div class="set-grid">
-      <label>Köşe</label>
-      <select id="ovCorner"><option value="tr">Sağ üst</option><option value="tl">Sol üst</option><option value="br">Sağ alt</option><option value="bl">Sol alt</option></select>
-      <label>Boyut</label>
-      <select id="ovSize"><option value="s">Küçük</option><option value="m">Orta</option><option value="l">Büyük</option></select>
-      <label>Saydamlık</label><input type="range" id="ovOpacity" min="30" max="100" value="90">
-      <label>İsimler</label>
-      <select id="ovNames"><option value="all">Herkesi göster</option><option value="speaking">Sadece konuşanı göster</option><option value="none">Gösterme</option></select>
-    </div>
+      <section data-pane="account" class="pane">
+        <h2>Hesabım</h2>
+        <div class="account-card">
+          <div class="avatar big-av" id="accAvatar"></div>
+          <div><div class="acc-name" id="accName"></div><div class="muted small" id="accMail">Google hesabıyla giriş yapıldı</div></div>
+        </div>
+        <p class="muted small">Adın ve fotoğrafın Google hesabından gelir. Uygulama sen çıkış yapana kadar oturumunu açık tutar.</p>
+      </section>
 
-    <h3>Kısayollar <span class="muted small">(kutuya tıkla, tuşlara bas)</span></h3>
-    <div class="set-grid" id="hotkeyGrid"></div>
-    <div id="hotkeyError" class="error"></div>
+      <section data-pane="voice" class="pane hidden">
+        <h2>Ses ve görüntü</h2>
+        <div class="set-grid">
+          <label>Mikrofon</label><select id="micSelect"></select>
+          <label>Hoparlör / Kulaklık</label><select id="spkSelect"></select>
+          <label>Konuşma hassasiyeti</label>
+          <div class="meter-wrap"><div class="meter"><div id="micMeter"></div><div id="thrMark"></div></div><input type="range" id="threshold" min="1" max="60" value="10"><span class="muted small">Konuşunca yeşil çubuk beyaz çizgiyi geçmeli.</span></div>
+          <label>Gürültü engelleme</label><label class="chk"><input type="checkbox" id="noiseSup" checked> Açık</label>
+        </div>
+      </section>
 
-    <div class="modal-foot">
-      <span class="muted small" id="verText" style="margin-right:auto"></span>
-      <button class="btn danger" id="logoutBtn">Çıkış yap</button>
-      <button class="btn primary" id="settingsClose">Tamam</button>
+      <section data-pane="overlay" class="pane hidden">
+        <h2>Overlay (oyun üstü pencere)</h2>
+        <div class="set-grid">
+          <label>Köşe</label>
+          <select id="ovCorner"><option value="tr">Sağ üst</option><option value="tl">Sol üst</option><option value="br">Sağ alt</option><option value="bl">Sol alt</option></select>
+          <label>Boyut</label>
+          <select id="ovSize"><option value="s">Küçük</option><option value="m">Orta</option><option value="l">Büyük</option></select>
+          <label>Saydamlık</label><input type="range" id="ovOpacity" min="30" max="100" value="90">
+          <label>İsimler</label>
+          <select id="ovNames"><option value="all">Herkesi göster</option><option value="speaking">Sadece konuşanı göster</option><option value="none">Gösterme</option></select>
+        </div>
+        <p class="muted small">Oyunu “Kenarlıksız pencere” modunda açarsan overlay oyunun üstünde görünür.</p>
+      </section>
+
+      <section data-pane="keys" class="pane hidden">
+        <h2>Kısayollar</h2>
+        <p class="muted small">Kutuya tıkla, yeni tuş kombinasyonuna bas. Esc iptal, Backspace siler. Oyun içindeyken de çalışır.</p>
+        <div class="set-grid" id="hotkeyGrid"></div>
+        <div id="hotkeyError" class="error"></div>
+      </section>
+
+      <section data-pane="update" class="pane hidden">
+        <h2>Güncellemeler</h2>
+        <div class="update-box">
+          <div><div class="acc-name" id="verText">OyunSes</div><div class="muted small" id="updText">Güncellemeler otomatik denetlenir.</div>
+          <div class="progress hidden" id="updProg"><div id="updBar"></div></div></div>
+          <div class="upd-btns">
+            <button class="btn" id="checkUpdBtn">Güncellemeleri denetle</button>
+            <button class="btn primary hidden" id="installUpdBtn">Şimdi güncelle</button>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 </div>
+
+<!-- GÜNCELLEME SORUSU -->
+<div id="updateModal" class="modal hidden">
+  <div class="modal-card small-card">
+    <h2>🎉 Yeni güncelleme hazır</h2>
+    <p>OyunSes <b id="updModalVer"></b> indirildi. Şimdi kurmak ister misin? Uygulama birkaç saniyeliğine kapanıp açılır.</p>
+    <div class="modal-foot"><button class="btn" id="updLater">Daha sonra hatırlat</button><button class="btn primary" id="updNow2">Şimdi güncelle</button></div>
+  </div>
+</div>
+
+<!-- ÜYE MENÜSÜ -->
+<div id="userMenu" class="user-menu hidden"></div>
 
 <div id="toast" class="toast hidden"></div>
 

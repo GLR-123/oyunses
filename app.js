@@ -61,6 +61,9 @@ const st = {
   members: new Map(), speaking: new Map(),
   ov: null, ovVisible: true, ovEdit: false, ovSource: null,
   movie: null,
+  view: 'server', users: {}, status: {}, watchers: {},
+  friends: {}, dmIndex: {}, dmWith: null, dmUnsub: null, friendTab: 'online',
+  update: { state: 'idle' }, updSnoozeUntil: 0,
 };
 
 // ---------- yardımcılar ----------
@@ -125,6 +128,9 @@ function makeFirebaseBackend() {
     update: (path, v) => FB.update(r(path), v),
     remove: (path) => FB.remove(r(path)),
     removeOnDisconnect: (path) => FB.onDisconnect(r(path)).remove(),
+    setOnDisconnect: (path, v) => FB.onDisconnect(r(path)).set(v),
+    push: (path, v) => FB.push(r(path), v),
+    onLast(path, n, cb) { return FB.onValue(FB.query(r(path), FB.limitToLast(n)), (s) => cb(s.val()), (e) => console.warn('db', path, e.message)); },
     cancelOnDisconnect: (path) => FB.onDisconnect(r(path)).cancel(),
     onConnected(cb) { return FB.onValue(r('.info/connected'), (s) => cb(!!s.val())); },
   };
@@ -275,12 +281,14 @@ function onUser(u) {
   registerHotkeys();
   ensurePeer();
   watchServers();
+  startSocial();
   renderAll();
 }
 
 async function logout() {
   if (!confirm('Çıkış yapılsın mı?')) return;
   localStorage.removeItem('oyunses-had-session');
+  await Backend.set('status/' + st.user.uid, { online: false, last: Date.now() }).catch(() => {});
   await leaveVoice();
   try { await Backend.logout(); } catch {}
   location.reload();
@@ -300,7 +308,7 @@ function watchServers() {
         if (!srv) { delete st.servers[sid]; } else st.servers[sid] = srv;
         if (!st.sid && srv && (S.lastServer === sid || !(st.serverIds || []).includes(S.lastServer))) selectServer(sid);
         else if (st.sid === sid && !srv) selectServer(Object.keys(st.servers)[0] || null);
-        renderServers(); renderChannels();
+        renderServers(); renderChannels(); renderMemberPanel();
       });
     }
     if (!ids.length) selectServer(null);
@@ -309,14 +317,15 @@ function watchServers() {
 }
 
 function selectServer(sid) {
+  if (sid) setView('server');
   if (st.sid === sid && sid) return;
   if (st.presenceUnsub) { st.presenceUnsub(); st.presenceUnsub = null; }
   st.sid = sid; st.presence = {};
   if (sid) {
     S.lastServer = sid; save();
-    st.presenceUnsub = Backend.on('presence/' + sid, (val) => { st.presence = val || {}; renderChannels(); });
+    st.presenceUnsub = Backend.on('presence/' + sid, (val) => { st.presence = val || {}; renderChannels(); renderMemberPanel(); });
   }
-  renderServers(); renderChannels();
+  renderServers(); renderChannels(); renderMemberPanel();
 }
 
 function renderServers() {
@@ -324,7 +333,7 @@ function renderServers() {
   const list = Object.entries(st.servers).sort((a, b) => (a[1].created || 0) - (b[1].created || 0));
   for (const [sid, srv] of list) {
     const b = document.createElement('button');
-    b.className = 'rail-btn' + (sid === st.sid ? ' sel' : '');
+    b.className = 'rail-btn' + (sid === st.sid && st.view !== 'home' ? ' sel' : '');
     b.textContent = (srv.name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
     b.title = srv.name + ' (sağ tık: sunucudan ayrıl)';
     b.onclick = () => selectServer(sid);
@@ -433,7 +442,9 @@ function renderChannels() {
       f += p.deaf ? '🔇' : p.muted ? '🚫🎤' : '';
       fl.innerHTML = f;
       u.append(av, nm, fl);
+      if (!m) u.oncontextmenu = (e) => { e.preventDefault(); showUserMenu(uid, e); };
       if (m) {
+        u.oncontextmenu = (e) => { e.preventDefault(); showUserMenu(uid, e); };
         const vol = document.createElement('input');
         vol.type = 'range'; vol.min = 0; vol.max = 100; vol.value = Math.round(m.volume * 100); vol.className = 'vol';
         vol.oninput = () => { m.volume = vol.value / 100; applyMemberVolume(m); };
@@ -1051,7 +1062,10 @@ function updateButtons() {
   $('#screenBtn').querySelector('span').textContent = st.screen ? 'Durdur' : 'Ekran';
 }
 
-function openSettings() {
+function openSettings(tab) {
+  setSettingsTab(tab || 'account');
+  if (st.user) { fillAvatar($('#accAvatar'), st.user.name, st.user.photo); $('#accName').textContent = st.user.name; }
+  renderUpdatePane();
   $('#threshold').value = S.threshold;
   $('#noiseSup').checked = S.noiseSup;
   $('#ovCorner').value = S.ovCorner; $('#ovSize').value = S.ovSize;
@@ -1088,7 +1102,28 @@ function bindUI() {
 
   $('#muteBtn').onclick = toggleMute;
   $('#deafBtn').onclick = toggleDeaf;
-  $('#settingsBtn').onclick = openSettings;
+  $('#settingsBtn').onclick = () => openSettings();
+  document.querySelectorAll('.set-tab[data-tab]').forEach((b) => { b.onclick = () => setSettingsTab(b.dataset.tab); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!$('#settings').classList.contains('hidden') && !document.activeElement.classList.contains('hk')) closeSettings();
+    hideUserMenu();
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('#userMenu') && !e.target.closest('.mem') && !e.target.closest('.chan-user')) hideUserMenu(); });
+  $('#checkUpdBtn').onclick = async () => { onUpdateStatus({ state: 'checking' }); onUpdateStatus(await window.native.checkUpdate()); };
+  $('#installUpdBtn').onclick = installUpdate;
+  $('#updNow').onclick = installUpdate;
+  $('#updNow2').onclick = installUpdate;
+  $('#updLater').onclick = () => {
+    $('#updateModal').classList.add('hidden');
+    st.updSnoozeUntil = Date.now() + 2 * 3600 * 1000;
+    setTimeout(maybeAskUpdate, 2 * 3600 * 1000 + 1000);
+    toast('Tamam, 2 saat sonra tekrar soracağım. Ayarlar > Güncellemeler\'den istediğin zaman kurabilirsin.', 5000);
+  };
+  $('#homeBtn').onclick = () => setView('home');
+  $('#friendsItem').onclick = () => showFriends();
+  document.querySelectorAll('#friendTabs .tab').forEach((b) => { b.onclick = () => { st.friendTab = b.dataset.ft; showFriends(); }; });
+  $('#dmInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendDm(); } };
   $('#settingsClose').onclick = closeSettings;
   $('#camBtn').onclick = toggleCam;
   $('#screenBtn').onclick = toggleScreen;
@@ -1130,6 +1165,326 @@ function bindUI() {
   window.addEventListener('beforeunload', () => { broadcast({ t: 'bye' }); try { st.ov && st.ov.close(); } catch {} });
 }
 
+// ---------- görünüm ----------
+function setView(v) {
+  st.view = v;
+  document.body.classList.toggle('view-home', v === 'home');
+  $('#homeSide').classList.toggle('hidden', v !== 'home');
+  $('#serverSide').classList.toggle('hidden', v === 'home');
+  $('#homePanel').classList.toggle('hidden', v !== 'home');
+  $('#homeBtn').classList.toggle('sel', v === 'home');
+  if (v === 'home' && !st.dmWith) showFriends();
+  renderServers();
+}
+
+// ---------- kullanıcı bilgisi ve çevrimiçi durumu ----------
+function watchUser(uid) {
+  if (!uid || st.watchers[uid]) return;
+  const a = Backend.on('users/' + uid, (u) => { st.users[uid] = u || {}; scheduleSocialRender(); });
+  const b = Backend.on('status/' + uid, (x) => { st.status[uid] = x || {}; scheduleSocialRender(); });
+  st.watchers[uid] = () => { a(); b(); };
+}
+function uname(uid) { return (st.users[uid] && st.users[uid].name) || '…'; }
+function uphoto(uid) { return (st.users[uid] && st.users[uid].photo) || ''; }
+function online(uid) { return uid === (st.user && st.user.uid) || !!(st.status[uid] && st.status[uid].online); }
+let socialTimer = null;
+function scheduleSocialRender() {
+  clearTimeout(socialTimer);
+  socialTimer = setTimeout(() => { renderMemberPanel(); renderDmList(); if (st.view === 'home' && !st.dmWith) renderFriends(); if (st.dmWith) renderDmHeader(); }, 60);
+}
+function avatarWithDot(uid) {
+  const w = document.createElement('div'); w.className = 'av-wrap';
+  const av = document.createElement('div'); av.className = 'avatar'; fillAvatar(av, uname(uid), uphoto(uid));
+  const d = document.createElement('span'); d.className = 'sdot' + (online(uid) ? ' on' : '');
+  w.append(av, d); return w;
+}
+
+function startSocial() {
+  const me = st.user.uid;
+  watchUser(me);
+  // çevrimiçi durumu: bağlantı kopunca sunucu "çevrimdışı" yazar
+  Backend.onConnected && Backend.onConnected(async (ok) => {
+    if (!ok) return;
+    try {
+      await Backend.setOnDisconnect('status/' + me, { online: false, last: Date.now() });
+      await Backend.set('status/' + me, { online: true, last: Date.now() });
+    } catch {}
+  });
+  Backend.on('friends/' + me, (v) => {
+    st.friends = v || {};
+    for (const uid of Object.keys(st.friends)) watchUser(uid);
+    const req = Object.values(st.friends).filter((x) => x === 'in').length;
+    for (const id of ['#reqBadge', '#reqBadge2']) { $(id).textContent = req; $(id).classList.toggle('hidden', !req); }
+    updateHomeBadge(); scheduleSocialRender();
+  });
+  let first = true;
+  Backend.on('dmIndex/' + me, (v) => {
+    const prev = st.dmIndex; st.dmIndex = v || {};
+    for (const [uid, e] of Object.entries(st.dmIndex)) {
+      watchUser(uid);
+      const old = prev[uid];
+      const isNew = !first && e && e.unread && e.from !== me && (!old || (e.at || 0) > (old.at || 0));
+      if (isNew) {
+        const viewing = st.view === 'home' && st.dmWith === uid && document.hasFocus();
+        if (viewing) Backend.update(`dmIndex/${me}/${uid}`, { unread: false }).catch(() => {});
+        else { beep('on'); toast(`💬 ${uname(uid)}: ${e.last}`, 5000); ovNote(`💬 ${uname(uid)}: ${e.last}`); }
+      }
+    }
+    first = false;
+    updateHomeBadge(); renderDmList();
+  });
+}
+
+function updateHomeBadge() {
+  const n = Object.values(st.dmIndex).filter((e) => e && e.unread && e.from !== st.user.uid).length
+    + Object.values(st.friends).filter((x) => x === 'in').length;
+  $('#homeBadge').textContent = n; $('#homeBadge').classList.toggle('hidden', !n);
+}
+
+// ---------- sunucu üye listesi ----------
+function renderMemberPanel() {
+  const box = $('#memberList2'); if (!box) return;
+  box.innerHTML = '';
+  const srv = st.sid && st.servers[st.sid];
+  $('#memberPanel').classList.toggle('hidden', !srv);
+  if (!srv) return;
+  const uids = Object.keys(srv.members || {});
+  uids.forEach(watchUser);
+  const where = {};
+  for (const [cid, users] of Object.entries(st.presence || {})) for (const uid of Object.keys(users || {})) where[uid] = (srv.channels && srv.channels[cid] && srv.channels[cid].name) || '';
+  const on = uids.filter(online).sort((a, b) => uname(a).localeCompare(uname(b), 'tr'));
+  const off = uids.filter((u) => !online(u)).sort((a, b) => uname(a).localeCompare(uname(b), 'tr'));
+  const group = (title, list, isOff) => {
+    if (!list.length) return;
+    const g = document.createElement('div'); g.className = 'grp'; g.textContent = `${title} — ${list.length}`; box.append(g);
+    for (const uid of list) {
+      const row = document.createElement('div'); row.className = 'mem' + (isOff ? ' off' : '');
+      const info = document.createElement('div'); info.style.minWidth = '0';
+      const n = document.createElement('div'); n.className = 'name';
+      n.textContent = uname(uid) + (uid === st.user.uid ? ' (sen)' : '');
+      if (uid === srv.owner) { const c = document.createElement('span'); c.className = 'crown'; c.textContent = ' 👑'; c.title = 'Sunucu sahibi'; n.append(c); }
+      info.append(n);
+      if (where[uid] !== undefined) { const sub = document.createElement('div'); sub.className = 'sub'; sub.textContent = '🔊 ' + where[uid]; info.append(sub); }
+      row.append(avatarWithDot(uid), info);
+      row.onclick = (e) => showUserMenu(uid, e);
+      box.append(row);
+    }
+  };
+  group('ÇEVRİMİÇİ', on, false);
+  group('ÇEVRİMDIŞI', off, true);
+}
+
+// ---------- kişi menüsü ----------
+function hideUserMenu() { $('#userMenu').classList.add('hidden'); }
+function showUserMenu(uid, ev) {
+  ev.stopPropagation();
+  const menu = $('#userMenu'); menu.innerHTML = '';
+  const head = document.createElement('div'); head.className = 'um-head';
+  const nm = document.createElement('span'); nm.textContent = uname(uid);
+  head.append(avatarWithDot(uid), nm); menu.append(head);
+  const add = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = () => { hideUserMenu(); fn(); }; menu.append(b); };
+  if (uid === st.user.uid) add('⚙️ Ayarlarım', () => openSettings('account'));
+  else {
+    add('💬 Mesaj gönder', () => openDm(uid));
+    const f = st.friends[uid];
+    if (!f) add('➕ Arkadaş ekle', () => addFriend(uid));
+    else if (f === 'out') add('⏳ İsteği geri çek', () => removeFriend(uid));
+    else if (f === 'in') add('✔ Arkadaşlık isteğini kabul et', () => acceptFriend(uid));
+    else add('✖ Arkadaşlıktan çıkar', () => { if (confirm(uname(uid) + ' arkadaşlıktan çıkarılsın mı?')) removeFriend(uid); }, 'danger-text');
+  }
+  menu.classList.remove('hidden');
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.min(ev.clientX, innerWidth - r.width - 8) + 'px';
+  menu.style.top = Math.min(ev.clientY, innerHeight - r.height - 8) + 'px';
+}
+
+// ---------- arkadaşlar ----------
+async function addFriend(uid) {
+  const me = st.user.uid;
+  if (st.friends[uid] === 'in') return acceptFriend(uid);
+  try {
+    await Backend.set(`friends/${me}/${uid}`, 'out');
+    await Backend.set(`friends/${uid}/${me}`, 'in');
+    toast(`${uname(uid)} kişisine arkadaşlık isteği gönderildi`);
+  } catch (e) { toast('İstek gönderilemedi: ' + e.message); }
+}
+async function acceptFriend(uid) {
+  const me = st.user.uid;
+  await Backend.set(`friends/${me}/${uid}`, 'friend').catch(() => {});
+  await Backend.set(`friends/${uid}/${me}`, 'friend').catch(() => {});
+  toast(`${uname(uid)} artık arkadaşın 🎉`);
+}
+async function removeFriend(uid) {
+  const me = st.user.uid;
+  await Backend.remove(`friends/${me}/${uid}`).catch(() => {});
+  await Backend.remove(`friends/${uid}/${me}`).catch(() => {});
+}
+
+function showFriends() {
+  setViewHomeOnly();
+  st.dmWith = null;
+  if (st.dmUnsub) { st.dmUnsub(); st.dmUnsub = null; }
+  $('#friendsItem').classList.add('sel');
+  $('#friendTabs').classList.remove('hidden');
+  $('#homeTitle').textContent = '👥 Arkadaşlar';
+  $('#friendsView').classList.remove('hidden'); $('#dmView').classList.add('hidden');
+  document.querySelectorAll('#friendTabs .tab').forEach((b) => b.classList.toggle('sel', b.dataset.ft === st.friendTab));
+  renderFriends(); renderDmList();
+}
+function setViewHomeOnly() { if (st.view !== 'home') setView('home'); }
+
+function renderFriends() {
+  const box = $('#friendList'); box.innerHTML = '';
+  let list = Object.entries(st.friends);
+  if (st.friendTab === 'online') list = list.filter(([u, x]) => x === 'friend' && online(u));
+  else if (st.friendTab === 'all') list = list.filter(([, x]) => x === 'friend');
+  else list = list.filter(([, x]) => x === 'in' || x === 'out');
+  list.sort((a, b) => uname(a[0]).localeCompare(uname(b[0]), 'tr'));
+  if (!list.length) {
+    const e = document.createElement('div'); e.className = 'muted pad';
+    e.textContent = { online: 'Şu an çevrimiçi arkadaşın yok.', all: 'Henüz arkadaşın yok.', pending: 'Bekleyen istek yok.' }[st.friendTab];
+    box.append(e); return;
+  }
+  for (const [uid, x] of list) {
+    const row = document.createElement('div'); row.className = 'friend';
+    const info = document.createElement('div'); info.className = 'info';
+    const n = document.createElement('div'); n.className = 'name'; n.textContent = uname(uid);
+    const sub = document.createElement('div'); sub.className = 'sub';
+    sub.textContent = x === 'in' ? 'Sana arkadaşlık isteği gönderdi' : x === 'out' ? 'İstek gönderildi' : online(uid) ? 'Çevrimiçi' : 'Çevrimdışı';
+    info.append(n, sub);
+    const acts = document.createElement('div'); acts.className = 'acts';
+    const btn = (t, title, fn, cls) => { const b = document.createElement('button'); b.className = 'circle-btn ' + (cls || ''); b.textContent = t; b.title = title; b.onclick = (e) => { e.stopPropagation(); fn(); }; acts.append(b); };
+    if (x === 'in') { btn('✔', 'Kabul et', () => acceptFriend(uid), 'ok'); btn('✖', 'Reddet', () => removeFriend(uid), 'no'); }
+    else if (x === 'out') btn('✖', 'İsteği geri çek', () => removeFriend(uid), 'no');
+    else btn('💬', 'Mesaj gönder', () => openDm(uid));
+    row.append(avatarWithDot(uid), info, acts);
+    box.append(row);
+  }
+}
+
+// ---------- özel mesajlar ----------
+function dmId(a, b) { return [a, b].sort().join('_'); }
+
+function renderDmList() {
+  const box = $('#dmList'); if (!box || !st.user) return;
+  box.innerHTML = '';
+  const list = Object.entries(st.dmIndex).filter(([, e]) => e).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
+  $('#noDm').classList.toggle('hidden', list.length > 0);
+  for (const [uid, e] of list) {
+    const row = document.createElement('div');
+    row.className = 'dm-item' + (st.dmWith === uid ? ' sel' : '') + (e.unread && e.from !== st.user.uid ? ' unread' : '');
+    const n = document.createElement('div'); n.className = 'name'; n.textContent = uname(uid);
+    row.append(avatarWithDot(uid), n);
+    if (e.unread && e.from !== st.user.uid) { const c = document.createElement('span'); c.className = 'count'; c.textContent = '•'; row.append(c); }
+    row.onclick = () => openDm(uid);
+    box.append(row);
+  }
+}
+
+function renderDmHeader() {
+  if (!st.dmWith) return;
+  $('#homeTitle').textContent = '@ ' + uname(st.dmWith) + (online(st.dmWith) ? '  ● çevrimiçi' : '');
+}
+
+function openDm(uid) {
+  setViewHomeOnly();
+  watchUser(uid);
+  st.dmWith = uid;
+  $('#friendsItem').classList.remove('sel');
+  $('#friendTabs').classList.add('hidden');
+  $('#friendsView').classList.add('hidden'); $('#dmView').classList.remove('hidden');
+  renderDmHeader();
+  if (st.dmUnsub) st.dmUnsub();
+  $('#dmLog').innerHTML = '<div class="muted pad">Yükleniyor…</div>';
+  st.dmUnsub = Backend.onLast(`dms/${dmId(st.user.uid, uid)}/messages`, 150, (v) => renderDm(v || {}));
+  const e = st.dmIndex[uid];
+  if (e && e.unread && e.from !== st.user.uid) Backend.update(`dmIndex/${st.user.uid}/${uid}`, { unread: false }).catch(() => {});
+  renderDmList();
+  setTimeout(() => $('#dmInput').focus(), 0);
+}
+
+function renderDm(msgs) {
+  const log = $('#dmLog'); log.innerHTML = '';
+  const list = Object.values(msgs).filter((m) => m && m.text).sort((a, b) => (a.at || 0) - (b.at || 0));
+  if (!list.length) { log.innerHTML = '<div class="muted pad">Bu sohbetin başlangıcı. İlk mesajı sen gönder 👋</div>'; return; }
+  let prev = null;
+  for (const m of list) {
+    const cont = prev && prev.from === m.from && m.at - prev.at < 5 * 60 * 1000;
+    const row = document.createElement('div'); row.className = 'msg' + (cont ? ' cont' : '');
+    const av = document.createElement('div'); av.className = 'avatar'; fillAvatar(av, uname(m.from), uphoto(m.from));
+    const body = document.createElement('div'); body.style.minWidth = '0';
+    if (!cont) {
+      const h = document.createElement('div'); h.className = 'head'; h.textContent = uname(m.from);
+      const t = document.createElement('span'); t.className = 'time';
+      t.textContent = new Date(m.at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      h.append(t); body.append(h);
+    }
+    const tx = document.createElement('div'); tx.className = 'text'; tx.textContent = m.text;
+    body.append(tx); row.append(av, body); log.append(row);
+    prev = m;
+  }
+  log.scrollTop = log.scrollHeight;
+  const e = st.dmIndex[st.dmWith];
+  if (e && e.unread && e.from !== st.user.uid) Backend.update(`dmIndex/${st.user.uid}/${st.dmWith}`, { unread: false }).catch(() => {});
+}
+
+async function sendDm() {
+  const text = $('#dmInput').value.trim();
+  const other = st.dmWith;
+  if (!text || !other) return;
+  $('#dmInput').value = '';
+  const me = st.user.uid, at = Date.now();
+  const short = text.slice(0, 80);
+  try {
+    await Backend.push(`dms/${dmId(me, other)}/messages`, { from: me, text: text.slice(0, 1000), at });
+    await Backend.set(`dmIndex/${me}/${other}`, { last: short, at, from: me, unread: false });
+    await Backend.set(`dmIndex/${other}/${me}`, { last: short, at, from: me, unread: true });
+  } catch (e) { toast('Mesaj gönderilemedi: ' + e.message); $('#dmInput').value = text; }
+}
+
+// ---------- güncelleme ----------
+function onUpdateStatus(u) {
+  if (!u) return;
+  st.update = u;
+  renderUpdatePane();
+  const ready = u.state === 'ready';
+  $('#updateBar').classList.toggle('hidden', !ready);
+  $('#updDot').classList.toggle('hidden', !ready);
+  if (ready) maybeAskUpdate();
+}
+function maybeAskUpdate() {
+  if (st.update.state !== 'ready' || Date.now() < st.updSnoozeUntil) return;
+  $('#updModalVer').textContent = st.update.version || '';
+  $('#updateModal').classList.remove('hidden');
+}
+function installUpdate() {
+  if (st.update.state !== 'ready') return;
+  if (st.voice) broadcast({ t: 'bye' });
+  window.native.installUpdate();
+}
+function renderUpdatePane() {
+  const u = st.update || {};
+  const t = {
+    idle: 'Güncellemeler her açılışta ve yarım saatte bir otomatik denetlenir.',
+    checking: 'Denetleniyor…',
+    none: 'En güncel sürümü kullanıyorsun ✔',
+    downloading: `Yeni sürüm ${u.version || ''} indiriliyor… %${u.percent || 0}`,
+    ready: `Yeni sürüm ${u.version || ''} hazır. Kurmak için “Şimdi güncelle”ye bas.`,
+    error: 'Güncelleme denetlenemedi. İnternet bağlantını kontrol edip tekrar dene.',
+    dev: 'Bu kopya geliştirici sürümü; güncelleme denetlenmiyor.',
+  }[u.state] || '';
+  $('#updText').textContent = t;
+  $('#updProg').classList.toggle('hidden', u.state !== 'downloading');
+  $('#updBar').style.width = (u.percent || 0) + '%';
+  $('#installUpdBtn').classList.toggle('hidden', u.state !== 'ready');
+  $('#checkUpdBtn').disabled = u.state === 'checking' || u.state === 'downloading';
+}
+
+function setSettingsTab(tab) {
+  document.querySelectorAll('.set-tab[data-tab]').forEach((b) => b.classList.toggle('sel', b.dataset.tab === tab));
+  document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== tab));
+}
+
 function loadScript(src) {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); });
 }
@@ -1139,13 +1494,10 @@ function loadScript(src) {
   document.body.classList.add('novoice');
   try {
     const v = await window.native.version();
-    $('#joinVer').textContent = 'Sürüm ' + v; $('#verText').textContent = 'OyunSes sürüm ' + v;
+    $('#joinVer').textContent = 'Sürüm ' + v; $('#verText').textContent = 'OyunSes ' + v; st.version = v;
   } catch {}
-  window.native.onUpdateReady((v) => {
-    $('#updVer').textContent = v; $('#updateBar').classList.remove('hidden');
-    if (!st.voice) window.native.installUpdate(); // seste değilken hemen kur
-  });
-  $('#updNow').onclick = () => window.native.installUpdate();
+  window.native.onUpdateStatus(onUpdateStatus);
+  window.native.updateState().then(onUpdateStatus).catch(() => {});
 
   if (localStorage.getItem('oyunses-mock')) { // yalnızca geliştirici testi
     await loadScript('test/mock-backend.js');

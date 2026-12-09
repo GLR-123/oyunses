@@ -15,7 +15,7 @@ function notify(p) {
 module.exports = function start(port = 9124) {
   const wss = new WebSocketServer({ port, host: '127.0.0.1' });
   wss.on('connection', (ws) => {
-    const odr = new Set();
+    const odr = new Set(); const ods = new Map();
     ws.on('message', (raw) => {
       const m = JSON.parse(raw);
       if (m.op === 'on') { subs.push({ ws, id: m.id, path: m.path }); ws.send(JSON.stringify({ id: m.id, val: getAt(m.path) })); }
@@ -25,8 +25,9 @@ module.exports = function start(port = 9124) {
       else if (m.op === 'update') { for (const [k, v] of Object.entries(m.val)) setAt(m.path + '/' + k, v); notify(m.path); }
       else if (m.op === 'odr') odr.add(m.path);
       else if (m.op === 'odc') odr.delete(m.path);
+      else if (m.op === 'ods') ods.set(m.path, m.val);
     });
-    ws.on('close', () => { for (let i = subs.length - 1; i >= 0; i--) if (subs[i].ws === ws) subs.splice(i, 1); for (const p of odr) { setAt(p, null); notify(p); } });
+    ws.on('close', () => { for (let i = subs.length - 1; i >= 0; i--) if (subs[i].ws === ws) subs.splice(i, 1); for (const p of odr) { setAt(p, null); notify(p); } for (const [p, v] of ods) { setAt(p, v); notify(p); } });
   });
   return { tree, wss };
 };

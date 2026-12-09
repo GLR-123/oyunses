@@ -64,17 +64,27 @@ async function googleLogin() {
 let autoUpdater = null;
 try { ({ autoUpdater } = require('electron-updater')); } catch {}
 
+let updateState = { state: 'idle' };
+function sendUpdate(st) {
+  updateState = st;
+  if (mainWin) mainWin.webContents.send('update-status', st);
+}
+function checkUpdates() {
+  if (!autoUpdater || !app.isPackaged) { sendUpdate({ state: 'dev' }); return; }
+  autoUpdater.checkForUpdates().catch((e) => sendUpdate({ state: 'error', error: e.message }));
+}
 function setupUpdater() {
   if (!autoUpdater || !app.isPackaged) return;
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true; // kapatınca sessizce kurulur
-  autoUpdater.on('update-downloaded', (info) => {
-    if (mainWin) mainWin.webContents.send('update-ready', info.version);
-  });
-  autoUpdater.on('error', (e) => console.warn('update error', e && e.message));
-  const check = () => autoUpdater.checkForUpdates().catch(() => {});
-  setTimeout(check, 5000);
-  setInterval(check, 30 * 60 * 1000);
+  autoUpdater.autoDownload = true;          // arka planda indir
+  autoUpdater.autoInstallOnAppQuit = false; // kurmadan önce kullanıcıya sor
+  autoUpdater.on('checking-for-update', () => sendUpdate({ state: 'checking' }));
+  autoUpdater.on('update-not-available', () => sendUpdate({ state: 'none' }));
+  autoUpdater.on('update-available', (i) => sendUpdate({ state: 'downloading', version: i.version, percent: 0 }));
+  autoUpdater.on('download-progress', (p) => sendUpdate({ state: 'downloading', version: updateState.version, percent: Math.round(p.percent) }));
+  autoUpdater.on('update-downloaded', (i) => sendUpdate({ state: 'ready', version: i.version }));
+  autoUpdater.on('error', (e) => sendUpdate({ state: 'error', error: e && e.message }));
+  setTimeout(checkUpdates, 5000);
+  setInterval(checkUpdates, 30 * 60 * 1000);
 }
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -170,6 +180,8 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('app-version', () => app.getVersion());
+  ipcMain.handle('check-update', () => { checkUpdates(); return updateState; });
+  ipcMain.handle('update-state', () => updateState);
   ipcMain.handle('flush-storage', () => { session.defaultSession.flushStorageData(); return true; });
   ipcMain.handle('google-login', async () => {
     try { return { ok: true, ...(await googleLogin()) }; } catch (e) { return { ok: false, error: e.message }; }
