@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src * ws: wss:; media-src * blob: data: mediastream:; img-src * data: blob:">
+<title>OyunSes</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- GİRİŞ EKRANI -->
+<div id="join" class="screen">
+  <div class="join-card">
+    <div class="logo">🎮</div>
+    <h1>OyunSes</h1>
+    <p class="muted">Arkadaşınla oyundan çıkmadan konuş.</p>
+    <p class="muted small" id="joinVer"></p>
+    <label>Adın</label>
+    <input id="nameInput" maxlength="20" placeholder="örn. Ahmet">
+    <label>Mikrofon</label>
+    <select id="micSelectJoin"></select>
+    <button id="createBtn" class="btn primary big">Oda oluştur</button>
+    <div class="or"><span>veya</span></div>
+    <div class="row">
+      <input id="codeInput" maxlength="6" placeholder="Oda kodu" style="text-transform:uppercase">
+      <button id="joinBtn" class="btn">Katıl</button>
+    </div>
+    <div id="joinError" class="error"></div>
+  </div>
+</div>
+
+<!-- ANA EKRAN -->
+<div id="app" class="screen hidden">
+  <aside class="sidebar">
+    <div class="server-head">
+      <div>
+        <div class="server-name">OyunSes Odası</div>
+        <div class="room-code" id="roomCodeBox" title="Kopyalamak için tıkla">Kod: <b id="roomCode">------</b> <span class="copy">📋</span></div>
+      </div>
+      <span id="connDot" class="dot wait" title="Bağlantı"></span>
+    </div>
+
+    <div class="channel">
+      <div class="channel-title">🔊 Sesli Sohbet</div>
+      <div id="memberList"></div>
+    </div>
+
+    <div class="user-panel">
+      <div class="me">
+        <div class="avatar" id="meAvatar"></div>
+        <div>
+          <div class="me-name" id="meName"></div>
+          <div class="me-status" id="meStatus">Ses bağlı</div>
+        </div>
+      </div>
+      <div class="icons">
+        <button id="muteBtn" class="icon-btn" title="Mikrofon (Ctrl+Shift+M)">🎤</button>
+        <button id="deafBtn" class="icon-btn" title="Kulaklık (Ctrl+Shift+D)">🎧</button>
+        <button id="settingsBtn" class="icon-btn" title="Ayarlar">⚙️</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="content">
+    <div class="topbar">
+      <span>🔊 Sesli Sohbet</span>
+      <span class="update hidden" id="updateBar">Yeni sürüm <b id="updVer"></b> hazır — uygulamayı kapatınca kurulacak. <button class="btn small primary" id="updNow">Şimdi yeniden başlat</button></span>
+      <span class="hint" id="hotkeyHint"></span>
+    </div>
+
+    <div id="stage">
+      <div id="emptyStage" class="empty">
+        <div class="big-emoji">🎧</div>
+        <div>Sesli sohbete bağlısın. Oyuna dönebilirsin.</div>
+        <div class="muted small">Kodu arkadaşına gönder; o da “Katıl”a basınca ikiniz konuşmaya başlarsınız.</div>
+      </div>
+      <div id="tiles" class="tiles"></div>
+    </div>
+
+    <div id="moviePanel" class="movie-panel hidden">
+      <span class="mv-title" id="mvTitle">Film</span>
+      <button class="btn small" id="mvPlay">▶</button>
+      <span id="mvTime" class="mono">0:00</span>
+      <input type="range" id="mvSeek" min="0" max="1000" value="0">
+      <span id="mvDur" class="mono">0:00</span>
+      <span>🔉</span><input type="range" id="mvVol" min="0" max="100" value="80" style="width:80px">
+      <label class="chk" title="Arkadaşın da aynı dosyayı açtıysa oynat/durdur/sar ikinizde aynı anda olur"><input type="checkbox" id="mvSync" checked> Senkron</label>
+      <button class="btn small danger" id="mvClose">✕</button>
+    </div>
+
+    <div class="controls">
+      <button id="camBtn" class="ctrl" title="Kamera">📷<span>Kamera</span></button>
+      <button id="screenBtn" class="ctrl" title="Ekran paylaş">🖥️<span>Ekran</span></button>
+      <button id="movieBtn" class="ctrl" title="Köşede film aç">🎬<span>Film</span></button>
+      <button id="overlayBtn" class="ctrl on" title="Overlay aç/kapa (Ctrl+Shift+O)">🪟<span>Overlay</span></button>
+      <button id="editOvBtn" class="ctrl" title="Overlay'i taşı (Ctrl+Shift+E)">✋<span>Taşı</span></button>
+      <button id="leaveBtn" class="ctrl danger" title="Ayrıl">📞<span>Ayrıl</span></button>
+      <input type="file" id="movieFile" accept="video/*,.mkv" hidden>
+    </div>
+
+    <div class="chat">
+      <div id="chatLog" class="chat-log"></div>
+      <input id="chatInput" placeholder="Mesaj yaz (Enter)..." maxlength="300">
+    </div>
+  </main>
+</div>
+
+<!-- EKRAN SEÇİCİ -->
+<div id="picker" class="modal hidden">
+  <div class="modal-card wide">
+    <h2>Ne paylaşılsın?</h2>
+    <div id="sourceList" class="sources"></div>
+    <div class="modal-foot">
+      <label class="chk"><input type="checkbox" id="shareAudio"> Bilgisayar sesini de paylaş (film için)</label>
+      <select id="shareQuality">
+        <option value="720">720p 30fps (önerilen)</option>
+        <option value="1080">1080p 30fps</option>
+        <option value="480">480p (yavaş internet)</option>
+      </select>
+      <button class="btn" id="pickerCancel">İptal</button>
+    </div>
+  </div>
+</div>
+
+<!-- AYARLAR -->
+<div id="settings" class="modal hidden">
+  <div class="modal-card">
+    <h2>Ayarlar</h2>
+    <div class="set-grid">
+      <label>Mikrofon</label><select id="micSelect"></select>
+      <label>Hoparlör / Kulaklık</label><select id="spkSelect"></select>
+      <label>Konuşma hassasiyeti</label>
+      <div class="meter-wrap"><div class="meter"><div id="micMeter"></div><div id="thrMark"></div></div><input type="range" id="threshold" min="1" max="60" value="12"></div>
+      <label>Gürültü engelleme</label><label class="chk"><input type="checkbox" id="noiseSup" checked> Açık</label>
+    </div>
+
+    <h3>Overlay</h3>
+    <div class="set-grid">
+      <label>Köşe</label>
+      <select id="ovCorner"><option value="tr">Sağ üst</option><option value="tl">Sol üst</option><option value="br">Sağ alt</option><option value="bl">Sol alt</option></select>
+      <label>Boyut</label>
+      <select id="ovSize"><option value="s">Küçük</option><option value="m">Orta</option><option value="l">Büyük</option></select>
+      <label>Saydamlık</label><input type="range" id="ovOpacity" min="30" max="100" value="90">
+      <label>İsimler</label>
+      <select id="ovNames"><option value="all">Herkesi göster</option><option value="speaking">Sadece konuşanı göster</option><option value="none">Gösterme</option></select>
+    </div>
+
+    <h3>Kısayollar <span class="muted small">(kutuya tıkla, tuşlara bas)</span></h3>
+    <div class="set-grid" id="hotkeyGrid"></div>
+    <div id="hotkeyError" class="error"></div>
+
+    <div class="modal-foot"><span class="muted small" id="verText" style="margin-right:auto"></span><button class="btn primary" id="settingsClose">Tamam</button></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="lib/peerjs.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

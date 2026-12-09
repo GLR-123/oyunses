@@ -1,0 +1,55 @@
+{
+  "name": "oyunses",
+  "productName": "OyunSes",
+  "version": "1.1.0",
+  "description": "Oyun oynarken arkadaşınla sesli sohbet, ekran paylaşımı ve overlay",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "author": "OyunSes",
+  "license": "MIT",
+  "repository": "https://github.com/GLR-123/oyunses",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "build": {
+    "appId": "com.glr123.oyunses",
+    "productName": "OyunSes",
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "style.css",
+      "app.js",
+      "lib/**",
+      "icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "artifactName": "OyunSes-Kurulum.exe",
+      "shortcutName": "OyunSes"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "GLR-123",
+        "repo": "oyunses",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  }
+}

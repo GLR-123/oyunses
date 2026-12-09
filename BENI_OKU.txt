@@ -1,0 +1,48 @@
+OYUNSES — KISA KULLANIM
+=======================
+
+KURULUM (ikiniz de yapacaksınız)
+1. Zip'i bir klasöre çıkar (masaüstü olabilir).
+2. Klasördeki "OyunSes.exe" dosyasını çalıştır.
+   - "Windows bilgisayarınızı korudu" uyarısı çıkarsa: "Ek bilgi" > "Yine de çalıştır".
+   - Güvenlik duvarı izin sorarsa "İzin ver" de.
+
+BAĞLANMA
+1. Biriniz adını yazıp "Oda oluştur"a basar. Sol üstte 6 harflik bir KOD çıkar (tıklayınca kopyalanır).
+2. Kodu arkadaşına WhatsApp'tan bir kere at.
+3. Arkadaşın adını ve kodu yazıp "Katıl"a basar. Bu kadar, konuşmaya başlarsınız.
+
+OYUN İÇİ KISAYOLLAR (oyundan çıkmadan çalışır)
+  Ctrl + Shift + M   Mikrofonu aç/kapa (bip sesiyle haber verir)
+  Ctrl + Shift + D   Sesi tamamen kapat (kimseyi duymazsın, seni de duymazlar)
+  Ctrl + Shift + O   Köşedeki overlay'i göster/gizle
+  Ctrl + Shift + E   Overlay'i taşıma modu (sürükle, bitince tekrar bas)
+  Ctrl + Shift + P   Köşedeki filmi oynat/durdur
+  Kısayolları ⚙️ Ayarlar'dan istediğin tuşlarla değiştirebilirsin.
+
+OVERLAY (köşedeki pencere)
+- Kim konuşuyorsa adı yeşil yanar.
+- Mouse overlay'in içinden geçer, tıklanmaz, oyunun odağını çalmaz.
+  Oyunda sağa sola dönerken ekrana bir şey gelip takılmaz.
+- Köşe, boyut, saydamlık: ⚙️ Ayarlar > Overlay.
+- ÖNEMLİ: Oyunu "Kenarlıksız pencere" (Borderless / Windowed Fullscreen) modunda aç.
+  "Tam ekran (Exclusive Fullscreen)" modunda hiçbir overlay görünmez (Discord'unki de bazen görünmez).
+
+KÖŞEDE FİLM
+- 🎬 Film > video dosyasını seç (MP4 en iyisi). Köşede oynar, oyunu etkilemez.
+- Birlikte izlemek için: ikiniz de AYNI dosyayı açın, "Senkron" açık kalsın.
+  Biriniz oynat/durdur/ileri sar yapınca ikinizde aynı anda olur.
+
+EKRAN / KAMERA
+- 🖥️ Ekran: oyunun penceresini ya da tüm ekranı paylaş.
+- 📷 Kamera: kameranı aç.
+- Arkadaşının ekranı/kamerası ortada çıkar. Üstüne gelip "Köşeye al" dersen overlay'de
+  küçük pencerede görünür; oyun oynarken onu izleyebilirsin.
+- "Bilgisayar sesini de paylaş" seçeneği bütün bilgisayar sesini gönderir; o sırada
+  arkadaşın kendi sesini de geri duyabilir. Film için yukarıdaki senkron yöntemi daha iyi.
+
+BAĞLANTI OLMAZSA
+- İkinizin de interneti açık olmalı ve odayı kuranın uygulaması açık kalmalı.
+- Bazı okul/iş ağlarında ya da bazı mobil internetlerde doğrudan bağlantı kurulamayabilir.
+  Ev internetinde genelde sorun olmaz.
+- Ses doğrudan iki bilgisayar arasında gider; arada bir sunucuda kaydedilmez.
