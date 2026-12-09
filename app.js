@@ -28,14 +28,28 @@ const DEFAULT_HOTKEYS = {
   edit: 'CommandOrControl+Shift+E',
   movie: 'CommandOrControl+Shift+P',
   answer: 'CommandOrControl+Shift+A',
+  pipShow: 'CommandOrControl+Shift+V',
+  pipBack: 'CommandOrControl+Shift+Left',
+  pipFwd: 'CommandOrControl+Shift+Right',
+  pipVolUp: 'CommandOrControl+Shift+Up',
+  pipVolDown: 'CommandOrControl+Shift+Down',
+  pipBig: 'CommandOrControl+Shift+PageUp',
+  pipSmall: 'CommandOrControl+Shift+PageDown',
 };
 const HOTKEY_LABELS = {
   mute: 'Mikrofon aç / kapa',
   deafen: 'Sesi tamamen kapat',
   overlay: 'Overlay göster / gizle',
   edit: "Overlay'i taşı",
-  movie: 'Film oynat / durdur',
+  movie: 'EiE: video oynat / durdur',
   answer: 'Gelen aramayı kabul et',
+  pipShow: 'EiE: göster / gizle',
+  pipBack: 'EiE: 10 sn geri',
+  pipFwd: 'EiE: 10 sn ileri',
+  pipVolUp: 'EiE: sesi aç',
+  pipVolDown: 'EiE: sesi kıs',
+  pipBig: 'EiE: pencereyi büyüt',
+  pipSmall: 'EiE: pencereyi küçült',
 };
 
 // ---------- ayarlar ----------
@@ -61,7 +75,8 @@ const st = {
   peer: null, myPeerId: null, peerReady: null,
   mic: null, muted: false, deaf: false, cam: null, screen: null,
   members: new Map(), speaking: new Map(),
-  ov: null, ovVisible: true, ovEdit: false, ovSource: null,
+  ov: null, ovVisible: true, ovEdit: false,
+  pip: { src: null, visible: true, playing: false, time: 0, dur: 0, vol: 80, title: '' }, pipWin: null,
   movie: null,
   view: 'server', users: {}, status: {}, watchers: {},
   friends: {}, dmIndex: {}, dmWith: null, dmUnsub: null, friendTab: 'online',
@@ -760,7 +775,7 @@ function leaveMember(id, silent) {
   try { m.conn && m.conn.close(); } catch {}
   if (m.audio) { m.audio.srcObject = null; m.audio.remove(); }
   unwatch(id); st.speaking.delete(id);
-  if (st.ovSource && st.ovSource.owner === id) st.ovSource = null;
+  pipStreamGone(id);
   if (m.ready && !silent) { beep('leave'); sysChat(`${m.name} ayrıldı`); }
   if (!silent) renderAll();
 }
@@ -816,6 +831,10 @@ function onData(m, d) {
         beep('join'); sysChat(`${m.name} kanala girdi`);
         if (st.screen) sendStream(m.id, 'screen');
         if (st.cam) sendStream(m.id, 'camera');
+        if (st.pip.src && st.pip.src.type !== 'stream' && $('#pipSync').checked) {
+          send(m.conn, { t: 'pip', action: 'load', src: pipShareable(st.pip.src), time: pipCurrentTime() });
+          setTimeout(() => send(m.conn, { t: 'pip', action: st.pip.playing ? 'play' : 'pause', time: pipCurrentTime() }), 1500);
+        }
       }
       renderAll(); break;
     }
@@ -824,16 +843,14 @@ function onData(m, d) {
     case 'stream-end': {
       const c = m.calls[d.kind]; if (c) { try { c.close(); } catch {} }
       delete m.calls[d.kind]; delete m.streams[d.kind];
-      if (st.ovSource && st.ovSource.owner === m.id && st.ovSource.kind === d.kind) st.ovSource = null;
+      pipStreamGone(m.id, d.kind);
       renderAll(); break;
     }
     case 'chat': {
       const text = String(d.text || '').slice(0, 300);
       addChat(m.name, text); ovNote(`${m.name}: ${text}`); break;
     }
-    case 'movie':
-      if ($('#mvSync').checked) mvDo(d.action, d.time, true);
-      break;
+    case 'pip': onPipRemote(m, d); break;
   }
 }
 
@@ -870,7 +887,7 @@ function bindCall(m, call, kind) {
   call.on('close', () => {
     if (kind !== 'voice' && m.calls[kind] === call) {
       delete m.calls[kind]; delete m.streams[kind];
-      if (st.ovSource && st.ovSource.owner === m.id && st.ovSource.kind === kind) st.ovSource = null;
+      pipStreamGone(m.id, kind);
       renderAll();
     }
   });
@@ -1016,7 +1033,7 @@ function stopShare(kind) {
     if (m.out[kind]) { try { m.out[kind].close(); } catch {} delete m.out[kind]; }
   }
   broadcast({ t: 'stream-end', kind });
-  if (st.ovSource && st.ovSource.owner === 'me' && st.ovSource.kind === kind) st.ovSource = null;
+  pipStreamGone('me', kind);
   renderAll();
 }
 
@@ -1050,10 +1067,10 @@ function renderTiles() {
       el.ondblclick = () => toggleFullscreen(el);
       el.title = 'Tam ekran için çift tıkla';
       el.querySelector('[data-a=ov]').onclick = () => {
-        const cur = st.ovSource;
-        if (cur && cur.type === 'stream' && cur.owner === owner && cur.kind === kind) st.ovSource = null;
-        else { st.ovSource = { type: 'stream', owner, kind }; if (!st.ovVisible) toggleOverlay(true); }
-        renderTiles(); renderOverlay();
+        const cur = st.pip.src;
+        if (cur && cur.type === 'stream' && cur.owner === owner && cur.kind === kind) pipClose();
+        else pipSetSource({ type: 'stream', owner, kind, label: el.querySelector('.label').textContent });
+        renderTiles();
       };
       box.append(el);
     }
@@ -1064,8 +1081,8 @@ function renderTiles() {
     el.classList.toggle('mirror', it.owner === 'me' && it.kind === 'camera' && S.mirrorCam);
     if (it.m) v.volume = it.m.volume;
     el.querySelector('.label').textContent = it.label;
-    const ovOn = st.ovSource && st.ovSource.type === 'stream' && st.ovSource.owner === it.owner && st.ovSource.kind === it.kind;
-    const b = el.querySelector('[data-a=ov]'); b.classList.toggle('on', !!ovOn); b.textContent = ovOn ? 'Köşeden kaldır' : 'Köşeye al';
+    const ovOn = st.pip.src && st.pip.src.type === 'stream' && st.pip.src.owner === it.owner && st.pip.src.kind === it.kind;
+    const b = el.querySelector('[data-a=ov]'); b.classList.toggle('on', !!ovOn); b.textContent = ovOn ? 'EiE\'den kaldır' : '🎬 EiE\'de izle';
   }
   for (const c of [...box.children]) if (!keep.has(c.dataset.key)) { const v = c.querySelector('video'); if (v) v.srcObject = null; c.remove(); }
   $('#emptyStage').classList.toggle('hidden', items.length > 0);
@@ -1135,15 +1152,11 @@ function renderOverlay() {
   const d = ovDoc(); if (!d || !d.getElementById('live')) return;
   renderOverlayNames();
   const live = d.getElementById('live'), movie = d.getElementById('movie'), vbox = d.getElementById('vbox');
-  let stream = null;
-  if (st.ovSource && st.ovSource.type === 'stream') {
-    stream = resolveStream(st.ovSource);
-    if (!stream) st.ovSource = null;
-  }
+  const stream = null; // video artık ayrı "ekran içinde ekran" penceresinde
   if (live.srcObject !== stream) live.srcObject = stream;
-  live.style.transform = st.ovSource && st.ovSource.owner === 'me' && st.ovSource.kind === 'camera' && S.mirrorCam ? 'scaleX(-1)' : '';
+
   live.classList.toggle('on', !!stream);
-  const showMovie = !!(st.ovSource && st.ovSource.type === 'movie' && st.movie);
+  const showMovie = false;
   movie.classList.toggle('on', showMovie);
   vbox.classList.toggle('on', !!stream || showMovie);
 }
@@ -1165,49 +1178,264 @@ function toggleEdit(force) {
   if (st.ovEdit && !st.ovVisible) toggleOverlay(true);
   window.native.overlay('edit', st.ovEdit);
   const d = ovDoc(); if (d) d.body.classList.toggle('edit', st.ovEdit);
+  window.native.pip('edit', st.ovEdit);
+  const pd = pipDoc(); if (pd) pd.body.classList.toggle('edit', st.ovEdit);
+  if (st.ovEdit && st.pip.src && !st.pip.visible) pipShow(true);
+  if ($('#pipEditBtn')) $('#pipEditBtn').classList.toggle('on', st.ovEdit);
   updateButtons();
 }
 
-// ---------- film ----------
-let seeking = false;
-function loadMovie(file) {
-  const v = ovEl('movie'); if (!v) return toast('Overlay açık değil.');
-  if (st.movie) URL.revokeObjectURL(st.movie.url);
-  const url = URL.createObjectURL(file);
-  st.movie = { url, name: file.name };
-  v.src = url; v.volume = $('#mvVol').value / 100;
-  if (S.spkId && v.setSinkId) v.setSinkId(S.spkId).catch(() => {});
-  v.onloadedmetadata = () => { $('#mvDur').textContent = fmt(v.duration); };
-  v.ontimeupdate = () => {
-    if (!seeking) $('#mvSeek').value = v.duration ? (v.currentTime / v.duration) * 1000 : 0;
-    $('#mvTime').textContent = fmt(v.currentTime);
-  };
-  v.onplay = v.onpause = () => { $('#mvPlay').textContent = v.paused ? '▶' : '⏸'; };
-  v.onerror = () => toast('Bu video oynatılamıyor. MP4 (H.264) veya WebM dosyası dene.', 5000);
-  st.ovSource = { type: 'movie' };
-  $('#mvTitle').textContent = file.name; $('#mvTitle').title = file.name;
-  $('#moviePanel').classList.remove('hidden');
-  if (!st.ovVisible) toggleOverlay(true);
-  renderTiles(); renderOverlay(); updateButtons();
+// ---------- ekran içinde ekran (EiE) ----------
+// Ayrı, her zaman üstte duran, tıklanmayan video penceresi. Kaynak: YouTube, dosya ya da arkadaşın ekranı.
+const PIP_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>OyunSes EiE</title><style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;user-select:none;font-family:"Segoe UI",sans-serif}
+#v,#yt{position:absolute;inset:0;width:100%;height:100%;border:0;display:none;background:#000;object-fit:contain}
+#v.on,#yt.on{display:block}
+#yt{pointer-events:none}
+#msg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#bbb;font-size:13px;text-align:center;padding:12px}
+#bar{display:none;position:absolute;left:0;right:0;top:0;height:30px;background:rgba(88,101,242,.92);color:#fff;font-size:12px;align-items:center;justify-content:center;-webkit-app-region:drag;cursor:move;z-index:3}
+body.edit #bar{display:flex}
+body.edit{box-shadow:inset 0 0 0 3px #5865f2}
+#corner{display:none;position:absolute;right:0;bottom:0;width:18px;height:18px;background:linear-gradient(135deg,transparent 50%,#5865f2 50%);z-index:3}
+body.edit #corner{display:block}
+</style></head><body><video id="v" playsinline></video><iframe id="yt" allow="autoplay; encrypted-media"></iframe><div id="msg"></div>
+<div id="bar">✋ Buradan sürükle · kenar/köşeden boyutlandır · bitince Ctrl+Shift+E</div><div id="corner"></div></body></html>`;
+
+function pipDoc() { return st.pipWin && !st.pipWin.closed ? st.pipWin.document : null; }
+function pipEl(id) { const d = pipDoc(); return d ? d.getElementById(id) : null; }
+
+function openPip() {
+  if (pipDoc() && pipEl('v')) return;
+  const w = window.open('about:blank', 'oyunses-pip');
+  if (!w) return;
+  st.pipWin = w;
+  w.document.open(); w.document.write(PIP_HTML); w.document.close();
+  w.addEventListener('message', onYtMessage);
+  if (S.pipBounds) window.native.pip('bounds', S.pipBounds);
+  window.native.pip('opacity', (S.pipOpacity || 100) / 100);
+  if (st.ovEdit) { window.native.pip('edit', true); w.document.body.classList.add('edit'); }
 }
 
-function mvDo(action, time, remote) {
-  const v = ovEl('movie'); if (!v || !st.movie) return;
-  if (action === 'toggle') return mvDo(v.paused ? 'play' : 'pause', undefined, remote);
-  if (typeof time === 'number' && isFinite(time) && (action === 'seek' || Math.abs(v.currentTime - time) > 1)) v.currentTime = time;
-  if (action === 'play') v.play().catch(() => {});
-  else if (action === 'pause') v.pause();
-  if (!remote && $('#mvSync').checked) broadcast({ t: 'movie', action, time: v.currentTime });
+function parseYouTube(text) {
+  try {
+    let t = String(text).trim(); if (!/^https?:\/\//i.test(t)) t = 'https://' + t;
+    const u = new URL(t); const h = u.hostname.replace(/^(www|m|music)\./, '');
+    let id = null;
+    if (h === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+    else if (h === 'youtube.com' || h === 'youtube-nocookie.com') {
+      if (u.pathname === '/watch') id = u.searchParams.get('v');
+      else { const m = u.pathname.match(/^\/(embed|shorts|live|v)\/([^/?#]+)/); if (m) id = m[2]; }
+    }
+    if (!id || !/^[A-Za-z0-9_-]{6,15}$/.test(id)) return null;
+    const tt = u.searchParams.get('t') || u.searchParams.get('start');
+    let start = 0;
+    if (tt) {
+      if (/^\d+$/.test(tt)) start = +tt;
+      else { const m = tt.match(/(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/); start = (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); }
+    }
+    return { id, start };
+  } catch { return null; }
 }
 
-function closeMovie() {
-  const v = ovEl('movie');
-  if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
-  if (st.movie) URL.revokeObjectURL(st.movie.url);
-  st.movie = null;
-  if (st.ovSource && st.ovSource.type === 'movie') st.ovSource = null;
-  $('#moviePanel').classList.add('hidden');
-  renderOverlay(); updateButtons();
+function pipShareable(src) {
+  if (src.type === 'yt') return { type: 'yt', id: src.id, start: src.start || 0 };
+  if (src.type === 'file') return { type: 'file', name: src.name, size: src.size };
+  return null;
+}
+
+function pipStopMedia() {
+  const v = pipEl('v'), yt = pipEl('yt');
+  if (v) { v.pause(); v.removeAttribute('src'); v.srcObject = null; v.load(); v.classList.remove('on'); v.style.transform = ''; }
+  if (yt) { yt.src = 'about:blank'; yt.classList.remove('on'); }
+  if (st.pip.src && st.pip.src.type === 'file' && st.pip.src.url) URL.revokeObjectURL(st.pip.src.url);
+  clearInterval(st.pip.ytTimer);
+}
+
+function pipSetSource(src, o = {}) {
+  openPip();
+  const d = pipDoc(); if (!d) return toast('Video penceresi açılamadı.');
+  pipStopMedia();
+  Object.assign(st.pip, { src, time: o.time || src.start || 0, dur: 0, playing: false, title: '', ytReady: false });
+  const v = d.getElementById('v'), yt = d.getElementById('yt'), msg = d.getElementById('msg');
+  msg.style.display = 'none';
+  if (src.type === 'file') {
+    v.srcObject = null; v.muted = false; v.src = src.url; v.volume = st.pip.vol / 100;
+    if (S.spkId && v.setSinkId) v.setSinkId(S.spkId).catch(() => {});
+    v.classList.add('on');
+    v.onloadedmetadata = () => { st.pip.dur = v.duration; if (st.pip.time) v.currentTime = st.pip.time; renderPipPanel(); };
+    v.ontimeupdate = () => { st.pip.time = v.currentTime; renderPipTime(); };
+    v.onplay = () => { st.pip.playing = true; renderPipPanel(); };
+    v.onpause = () => { st.pip.playing = false; renderPipPanel(); };
+    v.onerror = () => { msg.textContent = 'Bu video oynatılamıyor. MP4 (H.264) veya WebM dene.'; msg.style.display = 'flex'; };
+    if (o.playing !== false) v.play().catch(() => {});
+  } else if (src.type === 'stream') {
+    const s = resolveStream(src);
+    if (!s) return toast('Bu yayın artık yok.');
+    v.src = ''; v.srcObject = s; v.muted = true; v.classList.add('on');
+    v.style.transform = src.owner === 'me' && src.kind === 'camera' && S.mirrorCam ? 'scaleX(-1)' : '';
+    v.onloadedmetadata = v.ontimeupdate = v.onplay = v.onpause = null;
+    v.play().catch(() => {});
+  } else if (src.type === 'yt') {
+    yt.src = `https://www.youtube.com/embed/${src.id}?enablejsapi=1&autoplay=1&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&start=${Math.floor(st.pip.time)}`;
+    yt.classList.add('on');
+    st.pip.playing = true;
+    // oynatıcı hazır olana kadar "dinliyorum" mesajı gönder (YouTube böyle bilgi göndermeye başlar)
+    st.pip.ytTimer = setInterval(() => { try { yt.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'oyunses', channel: 'widget' }), '*'); } catch {} }, 600);
+  }
+  pipShow(true);
+  renderPipPanel(); updateButtons(); renderTiles();
+  if (!o.remote && $('#pipSync').checked && src.type !== 'stream') broadcast({ t: 'pip', action: 'load', src: pipShareable(src), time: st.pip.time });
+}
+
+function ytCmd(func, args = []) {
+  const yt = pipEl('yt'); if (!yt || !yt.contentWindow) return;
+  yt.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args, id: 'oyunses', channel: 'widget' }), '*');
+}
+function onYtMessage(e) {
+  const yt = pipEl('yt'); if (!yt || e.source !== yt.contentWindow) return;
+  let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+  if (!d || !st.pip.src || st.pip.src.type !== 'yt') return;
+  if (!st.pip.ytReady) { st.pip.ytReady = true; clearInterval(st.pip.ytTimer); ytCmd('setVolume', [st.pip.vol]); }
+  const i = d.info || {};
+  if (typeof i.currentTime === 'number') st.pip.time = i.currentTime;
+  if (typeof i.duration === 'number' && i.duration) st.pip.dur = i.duration;
+  if (i.videoData && i.videoData.title) st.pip.title = i.videoData.title;
+  if (typeof i.playerState === 'number') {
+    if (i.playerState === 1) st.pip.playing = true; else if (i.playerState === 2 || i.playerState === 0) st.pip.playing = false;
+  }
+  if (d.event === 'onError') {
+    const msg = pipEl('msg');
+    msg.textContent = 'Bu videonun sahibi başka uygulamalarda oynatılmasına izin vermiyor. Başka bir video dene.';
+    msg.style.display = 'flex';
+  }
+  renderPipPanel();
+}
+
+function pipCurrentTime() {
+  const s = st.pip.src; if (!s) return 0;
+  if (s.type === 'file') { const v = pipEl('v'); return v ? v.currentTime : 0; }
+  return st.pip.time || 0;
+}
+
+function pipAction(action, time, remote) {
+  const src = st.pip.src; if (!src || src.type === 'stream') return;
+  const cur = pipCurrentTime();
+  if (action === 'toggle') return pipAction(st.pip.playing ? 'pause' : 'play', undefined, remote);
+  if (action === 'back' || action === 'fwd') return pipAction('seek', Math.max(0, cur + (action === 'fwd' ? 10 : -10)), remote);
+  if (action === 'sync-req') return;
+  const needSeek = typeof time === 'number' && isFinite(time) && (action === 'seek' || Math.abs(cur - time) > 1.5);
+  if (src.type === 'file') {
+    const v = pipEl('v'); if (!v) return;
+    if (needSeek) v.currentTime = time;
+    if (action === 'play') v.play().catch(() => {}); else if (action === 'pause') v.pause();
+  } else {
+    if (needSeek) { ytCmd('seekTo', [time, true]); st.pip.time = time; }
+    if (action === 'play') { ytCmd('playVideo'); st.pip.playing = true; }
+    else if (action === 'pause') { ytCmd('pauseVideo'); st.pip.playing = false; }
+  }
+  if (!remote && $('#pipSync').checked) broadcast({ t: 'pip', action, time: needSeek ? time : cur });
+  renderPipPanel();
+}
+
+function pipVolume(v) {
+  st.pip.vol = Math.max(0, Math.min(100, Math.round(v)));
+  S.pipVol = st.pip.vol; save();
+  const s = st.pip.src;
+  if (s && s.type === 'file') { const el = pipEl('v'); if (el) el.volume = st.pip.vol / 100; }
+  else if (s && s.type === 'yt') ytCmd('setVolume', [st.pip.vol]);
+  $('#pipVol').value = st.pip.vol;
+  if (s) ovNote(`🔉 Video sesi: %${st.pip.vol}`);
+}
+
+function pipShow(on) {
+  st.pip.visible = on;
+  window.native.pip('visible', on);
+  renderPipPanel();
+}
+
+function pipClose() {
+  pipStopMedia();
+  st.pip.src = null; st.pip.playing = false;
+  window.native.pip('visible', false);
+  $('#pipAsk').classList.add('hidden');
+  renderPipPanel(); updateButtons(); renderTiles();
+}
+
+function pipStreamGone(owner, kind) {
+  const s = st.pip.src;
+  if (s && s.type === 'stream' && s.owner === owner && (!kind || s.kind === kind)) pipClose();
+}
+
+function onPipRemote(m, d) {
+  if (!$('#pipSync').checked) return;
+  if (d.action === 'load' && d.src) {
+    if (d.src.type === 'yt' && /^[A-Za-z0-9_-]{6,15}$/.test(d.src.id)) {
+      if (st.pip.src && st.pip.src.type === 'yt' && st.pip.src.id === d.src.id) return;
+      pipSetSource({ type: 'yt', id: d.src.id, start: +d.src.start || 0 }, { remote: true, time: +d.time || 0 });
+      sysChat(`${m.name} ekran içinde ekranda bir YouTube videosu açtı`);
+    } else if (d.src.type === 'file') {
+      if (st.pip.src && st.pip.src.type === 'file') return;
+      st.pip.askFrom = m.id;
+      $('#pipAskText').textContent = `🎬 ${m.name} “${String(d.src.name).slice(0, 60)}” filmini açtı. Birlikte izlemek için sen de aynı dosyayı seç.`;
+      $('#pipAsk').classList.remove('hidden');
+      ovNote(`🎬 ${m.name} film açtı — OyunSes'ten aynı dosyayı seç`);
+    }
+    return;
+  }
+  if (d.action === 'sync-req') {
+    if (st.pip.src && st.pip.src.type !== 'stream') send(m.conn, { t: 'pip', action: st.pip.playing ? 'play' : 'pause', time: pipCurrentTime() });
+    return;
+  }
+  pipAction(d.action, typeof d.time === 'number' ? d.time : undefined, true);
+}
+
+function pipOpenFile(file, fromAsk) {
+  pipSetSource({ type: 'file', name: file.name, size: file.size, url: URL.createObjectURL(file) }, { remote: fromAsk, playing: !fromAsk });
+  $('#pipAsk').classList.add('hidden'); $('#pipModal').classList.add('hidden');
+  if (fromAsk) { const m = st.members.get(st.pip.askFrom); if (m) send(m.conn, { t: 'pip', action: 'sync-req' }); }
+}
+
+function renderPipTime() {
+  $('#pipTime').textContent = fmt(st.pip.time);
+  if (!pipSeeking && st.pip.dur) $('#pipSeek').value = (st.pip.time / st.pip.dur) * 1000;
+}
+let pipSeeking = false;
+function renderPipPanel() {
+  const s = st.pip.src;
+  $('#pipPanel').classList.toggle('hidden', !s);
+  if (!s) return;
+  const media = s.type !== 'stream';
+  $('#pipTitle').textContent = s.type === 'yt' ? '▶ ' + (st.pip.title || 'YouTube') : s.type === 'file' ? '🎬 ' + s.name : '🖥️ ' + (s.label || 'Paylaşılan ekran');
+  $('#pipTitle').title = $('#pipTitle').textContent;
+  for (const id of ['#pipBack', '#pipPlay', '#pipFwd', '#pipSeek', '#pipVol', '#pipTime', '#pipDur']) $(id).classList.toggle('hidden', !media);
+  $('#pipPlay').textContent = st.pip.playing ? '❚❚' : '▶';
+  $('#pipDur').textContent = fmt(st.pip.dur);
+  $('#pipHideBtn').classList.toggle('on', !st.pip.visible);
+  $('#pipHideBtn').title = st.pip.visible ? 'Gizle' : 'Göster';
+  $('#pipEditBtn').classList.toggle('on', st.ovEdit);
+  renderPipTime();
+}
+
+function openPipModal() {
+  $('#ytHint').textContent = ''; $('#ytUrl').value = '';
+  const box = $('#pipStreams'); box.innerHTML = '';
+  const list = [];
+  for (const m of readyMembers()) for (const k of ['screen', 'camera']) if (m.streams[k]) list.push({ owner: m.id, kind: k, label: `${m.name} — ${k === 'screen' ? 'Ekran' : 'Kamera'}` });
+  if (!list.length) box.innerHTML = '<span class="muted small">Şu an paylaşılan ekran yok. Arkadaşın 🖥️ Ekran ile paylaşınca burada görünür.</span>';
+  for (const it of list) {
+    const b = document.createElement('button'); b.textContent = '🖥️ ' + it.label;
+    b.onclick = () => { $('#pipModal').classList.add('hidden'); pipSetSource({ type: 'stream', owner: it.owner, kind: it.kind, label: it.label }); };
+    box.append(b);
+  }
+  $('#pipModal').classList.remove('hidden');
+  setTimeout(() => $('#ytUrl').focus(), 50);
+}
+function openYtFromInput() {
+  const r = parseYouTube($('#ytUrl').value);
+  if (!r) { $('#ytHint').textContent = 'Bu bir YouTube linki gibi görünmüyor.'; $('#ytHint').className = 'hint-line bad'; return; }
+  $('#pipModal').classList.add('hidden');
+  pipSetSource({ type: 'yt', id: r.id, start: r.start });
+  if (!st.voice) toast('Arkadaşınla senkron izlemek için aynı ses kanalında ya da aramada olun.', 5000);
 }
 
 // ---------- sohbet ----------
@@ -1283,7 +1511,7 @@ function updateButtons() {
   $('#deafBtn').classList.toggle('off', st.deaf);
   $('#camBtn').classList.toggle('on', !!st.cam);
   $('#screenBtn').classList.toggle('on', !!st.screen);
-  $('#movieBtn').classList.toggle('on', !!st.movie);
+  $('#movieBtn').classList.toggle('on', !!st.pip.src);
   $('#overlayBtn').classList.toggle('on', st.ovVisible);
   $('#editOvBtn').classList.toggle('on', st.ovEdit);
   $('#screenBtn').querySelector('span').textContent = st.screen ? 'Durdur' : 'Ekran';
@@ -1296,6 +1524,7 @@ function openSettings(tab) {
   $('#threshold').value = S.threshold;
   $('#noiseSup').checked = S.noiseSup;
   $('#mirrorCam').checked = S.mirrorCam;
+  $('#pipOpacity').value = S.pipOpacity || 100;
   $('#optNotify').checked = S.notifyOn; $('#optNotifySound').checked = S.notifySound; $('#optTray').checked = S.closeToTray;
   window.native.appSettings().then((r) => { $('#optAutoStart').checked = !!r.autoStart; }).catch(() => {});
   $('#ovCorner').value = S.ovCorner; $('#ovSize').value = S.ovSize;
@@ -1390,19 +1619,32 @@ function bindUI() {
   $('#settingsClose').onclick = closeSettings;
   $('#camBtn').onclick = toggleCam;
   $('#screenBtn').onclick = toggleScreen;
-  $('#movieBtn').onclick = () => (st.movie ? closeMovie() : $('#movieFile').click());
-  $('#movieFile').onchange = (e) => { const f = e.target.files[0]; if (f) loadMovie(f); e.target.value = ''; };
+  $('#movieBtn').onclick = openPipModal;
+  $('#movieFile').onchange = (e) => { const f = e.target.files[0]; if (f) pipOpenFile(f, st.fileForAsk); st.fileForAsk = false; e.target.value = ''; };
+  $('#pipFileBtn').onclick = () => { st.fileForAsk = false; $('#movieFile').click(); };
+  $('#pipAskBtn').onclick = () => { st.fileForAsk = true; $('#movieFile').click(); };
+  $('#pipAskNo').onclick = () => $('#pipAsk').classList.add('hidden');
+  $('#ytOpen').onclick = openYtFromInput;
+  $('#ytUrl').onkeydown = (e) => { if (e.key === 'Enter') openYtFromInput(); };
+  $('#pipModalClose').onclick = () => $('#pipModal').classList.add('hidden');
+  $('#pipPlay').onclick = () => pipAction('toggle');
+  $('#pipBack').onclick = () => pipAction('back');
+  $('#pipFwd').onclick = () => pipAction('fwd');
+  $('#pipSeek').oninput = () => { pipSeeking = true; };
+  $('#pipSeek').onchange = () => { pipSeeking = false; if (st.pip.dur) pipAction('seek', ($('#pipSeek').value / 1000) * st.pip.dur); };
+  $('#pipVol').oninput = () => pipVolume(+$('#pipVol').value);
+  $('#pipBigger').onclick = () => window.native.pip('scale', 1.15);
+  $('#pipSmaller').onclick = () => window.native.pip('scale', 0.87);
+  $('#pipEditBtn').onclick = () => toggleEdit();
+  $('#pipHideBtn').onclick = () => pipShow(!st.pip.visible);
+  $('#pipClose').onclick = pipClose;
+  window.native.onPipBounds((b) => { S.pipBounds = b; save(); });
+  $('#pipOpacity').oninput = () => { S.pipOpacity = +$('#pipOpacity').value; save(); window.native.pip('opacity', S.pipOpacity / 100); };
+  document.querySelectorAll('[data-pipc]').forEach((b) => { b.onclick = () => { if (!st.pip.src) return toast('Önce EiE\'de bir video aç.'); window.native.pip('corner', b.dataset.pipc); }; });
+  st.pip.vol = S.pipVol != null ? S.pipVol : 80; $('#pipVol').value = st.pip.vol;
   $('#overlayBtn').onclick = () => toggleOverlay();
   $('#editOvBtn').onclick = () => toggleEdit();
 
-  $('#mvPlay').onclick = () => mvDo('toggle');
-  $('#mvSeek').oninput = () => { seeking = true; };
-  $('#mvSeek').onchange = () => {
-    const v = ovEl('movie'); seeking = false;
-    if (v && v.duration) mvDo('seek', ($('#mvSeek').value / 1000) * v.duration);
-  };
-  $('#mvVol').oninput = () => { const v = ovEl('movie'); if (v) v.volume = $('#mvVol').value / 100; };
-  $('#mvClose').onclick = closeMovie;
 
   $('#chatInput').onkeydown = (e) => {
     if (e.key !== 'Enter') return;
@@ -1422,10 +1664,13 @@ function bindUI() {
 
   window.native.onHotkey((name) => {
     if (!st.user) return;
-    ({ mute: toggleMute, deafen: toggleDeaf, overlay: () => toggleOverlay(), edit: () => toggleEdit(), movie: () => mvDo('toggle'), answer: () => st.incoming && acceptIncoming(false) })[name]?.();
+    ({ mute: toggleMute, deafen: toggleDeaf, overlay: () => toggleOverlay(), edit: () => toggleEdit(), movie: () => pipAction('toggle'), answer: () => st.incoming && acceptIncoming(false),
+      pipShow: () => st.pip.src && pipShow(!st.pip.visible), pipBack: () => pipAction('back'), pipFwd: () => pipAction('fwd'),
+      pipVolUp: () => pipVolume(st.pip.vol + 10), pipVolDown: () => pipVolume(st.pip.vol - 10),
+      pipBig: () => window.native.pip('scale', 1.15), pipSmall: () => window.native.pip('scale', 0.87) })[name]?.();
   });
 
-  window.addEventListener('beforeunload', () => { broadcast({ t: 'bye' }); try { st.ov && st.ov.close(); } catch {} });
+  window.addEventListener('beforeunload', () => { broadcast({ t: 'bye' }); try { st.ov && st.ov.close(); } catch {} try { st.pipWin && st.pipWin.close(); } catch {} });
 }
 
 // ---------- görünüm ----------

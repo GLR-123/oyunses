@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('native', {
   setShortcuts: (map) => ipcRenderer.invoke('set-shortcuts', map),
   onHotkey: (cb) => ipcRenderer.on('hotkey', (e, name) => cb(name)),
   overlay: (cmd, arg) => ipcRenderer.send('overlay', cmd, arg),
+  pip: (cmd, arg) => ipcRenderer.send('pip', cmd, arg),
+  onPipBounds: (cb) => ipcRenderer.on('pip-bounds', (e, b) => cb(b)),
   googleLogin: () => ipcRenderer.invoke('google-login'),
   flushStorage: () => ipcRenderer.invoke('flush-storage'),
   notify: (n) => ipcRenderer.send('notify', n),

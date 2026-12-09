@@ -124,6 +124,8 @@ function setupTray() {
   tray.on('click', showMain);
 }
 let overlayWin = null;
+let pipWin = null;
+let pipEdit = false;
 let overlayLayout = { corner: 'tr', size: 'm' };
 let shortcuts = {};
 
@@ -154,6 +156,18 @@ function createMain() {
 
   // Overlay penceresi: şeffaf, her zaman üstte, odak almaz, mouse tıklamaları içinden geçer
   mainWin.webContents.setWindowOpenHandler(({ frameName }) => {
+    if (frameName === 'oyunses-pip') {
+      // Ekran içinde ekran: her zaman üstte, odak almaz, mouse içinden geçer; düzenleme modunda boyutlandırılır
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 480, height: 270, minWidth: 192, minHeight: 108, frame: false, transparent: false,
+          backgroundColor: '#000000', alwaysOnTop: true, focusable: false, skipTaskbar: true,
+          resizable: true, hasShadow: true, show: false, title: 'OyunSes EiE',
+          webPreferences: { backgroundThrottling: false },
+        },
+      };
+    }
     if (frameName !== 'oyunses-overlay') return { action: 'deny' };
     return {
       action: 'allow',
@@ -168,6 +182,18 @@ function createMain() {
   });
 
   mainWin.webContents.on('did-create-window', (win, { frameName }) => {
+    if (frameName === 'oyunses-pip') {
+      pipWin = win;
+      win.setAlwaysOnTop(true, 'screen-saver');
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+      win.setIgnoreMouseEvents(true);
+      const { workArea: wa } = screen.getPrimaryDisplay();
+      win.setBounds({ x: wa.x + 16, y: wa.y + 16, width: 480, height: 270 });
+      const report = () => { if (mainWin && pipWin) mainWin.webContents.send('pip-bounds', pipWin.getBounds()); };
+      win.on('moved', report); win.on('resized', report);
+      win.on('closed', () => { pipWin = null; });
+      return;
+    }
     if (frameName !== 'oyunses-overlay') return;
     overlayWin = win;
     win.setAlwaysOnTop(true, 'screen-saver');
@@ -214,6 +240,10 @@ app.whenReady().then(() => {
     cb(['media', 'display-capture', 'mediaKeySystem', 'clipboard-sanitized-write', 'notifications', 'fullscreen', 'pointerLock'].includes(permission));
   });
   session.defaultSession.setPermissionCheckHandler(() => true);
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['https://www.youtube.com/*', 'https://www.youtube-nocookie.com/*'] },
+    (d, cb) => { d.requestHeaders.Referer = 'https://oyunses-d7557.firebaseapp.com/'; cb({ requestHeaders: d.requestHeaders }); },
+  );
 
   ipcMain.handle('get-sources', async () => {
     const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
@@ -257,6 +287,48 @@ app.whenReady().then(() => {
   ipcMain.on('install-update', () => { isQuitting = true; try { session.defaultSession.flushStorageData(); } catch {} if (autoUpdater) autoUpdater.quitAndInstall(false, true); });
 
   ipcMain.handle('set-shortcuts', (e, map) => registerShortcuts(map));
+
+  ipcMain.on('pip', (e, cmd, arg) => {
+    if (!pipWin) return;
+    switch (cmd) {
+      case 'visible':
+        if (arg) { pipWin.showInactive(); pipWin.setAlwaysOnTop(true, 'screen-saver'); } else pipWin.hide();
+        break;
+      case 'edit':
+        pipEdit = !!arg;
+        pipWin.setIgnoreMouseEvents(!pipEdit);
+        pipWin.setFocusable(pipEdit);
+        if (!pipEdit) { pipWin.blur(); pipWin.setAlwaysOnTop(true, 'screen-saver'); }
+        break;
+      case 'bounds': {
+        if (!arg || !arg.width) break;
+        // ekran dışına taşmasın
+        const d = screen.getDisplayMatching(arg).workArea;
+        const w = Math.max(192, Math.min(arg.width, d.width)), h = Math.max(108, Math.min(arg.height, d.height));
+        const x = Math.min(Math.max(arg.x, d.x), d.x + d.width - w), y = Math.min(Math.max(arg.y, d.y), d.y + d.height - h);
+        pipWin.setBounds({ x, y, width: w, height: h });
+        break;
+      }
+      case 'scale': {
+        const b = pipWin.getBounds(); const d = screen.getDisplayMatching(b).workArea;
+        let w = Math.round(b.width * arg); w = Math.max(192, Math.min(w, d.width)); const h = Math.round(w * 9 / 16);
+        const cx = b.x + b.width / 2 < d.x + d.width / 2; // sol yarıdaysa sola yaslı büyüt
+        const x = cx ? b.x : b.x + b.width - w;
+        pipWin.setBounds({ x: Math.max(d.x, Math.min(x, d.x + d.width - w)), y: Math.max(d.y, Math.min(b.y, d.y + d.height - h)), width: w, height: h });
+        if (mainWin) mainWin.webContents.send('pip-bounds', pipWin.getBounds());
+        break;
+      }
+      case 'corner': {
+        const b = pipWin.getBounds(); const d = screen.getDisplayMatching(b).workArea; const m = 16;
+        const x = arg.includes('l') ? d.x + m : d.x + d.width - b.width - m;
+        const y = arg.includes('t') ? d.y + m : d.y + d.height - b.height - m;
+        pipWin.setBounds({ x, y, width: b.width, height: b.height });
+        if (mainWin) mainWin.webContents.send('pip-bounds', pipWin.getBounds());
+        break;
+      }
+      case 'opacity': pipWin.setOpacity(Math.max(0.3, Math.min(1, arg))); break;
+    }
+  });
 
   ipcMain.on('overlay', (e, cmd, arg) => {
     if (!overlayWin) return;

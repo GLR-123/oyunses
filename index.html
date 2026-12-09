@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src * ws: wss:; media-src * blob: data: mediastream:; img-src * data: blob:; frame-src https://*.firebaseapp.com https://*.firebasedatabase.app">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src * ws: wss:; media-src * blob: data: mediastream:; img-src * data: blob:; frame-src https://*.firebaseapp.com https://*.firebasedatabase.app https://www.youtube.com https://www.youtube-nocookie.com">
 <title>OyunSes</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -121,21 +121,29 @@
       <div id="tiles" class="tiles"></div>
     </div>
 
-    <div id="moviePanel" class="movie-panel hidden">
-      <span class="mv-title" id="mvTitle">Film</span>
-      <button class="btn small" id="mvPlay">▶</button>
-      <span id="mvTime" class="mono">0:00</span>
-      <input type="range" id="mvSeek" min="0" max="1000" value="0">
-      <span id="mvDur" class="mono">0:00</span>
-      <span>🔉</span><input type="range" id="mvVol" min="0" max="100" value="80" style="width:80px">
-      <label class="chk" title="Arkadaşın da aynı dosyayı açtıysa oynat/durdur/sar ikinizde aynı anda olur"><input type="checkbox" id="mvSync" checked> Senkron</label>
-      <button class="btn small danger" id="mvClose">✕</button>
+    <div id="pipPanel" class="pip-panel hidden">
+      <span class="pip-src" id="pipTitle">EiE</span>
+      <button class="btn small" id="pipBack" title="10 sn geri">⏪</button>
+      <button class="btn small" id="pipPlay" title="Oynat / durdur">▶</button>
+      <button class="btn small" id="pipFwd" title="10 sn ileri">⏩</button>
+      <span id="pipTime" class="mono">0:00</span>
+      <input type="range" id="pipSeek" min="0" max="1000" value="0">
+      <span id="pipDur" class="mono">0:00</span>
+      <span title="Ses">🔉</span><input type="range" id="pipVol" min="0" max="100" value="80" style="width:70px">
+      <label class="chk" title="Aynı ses kanalında ya da aramadaysanız oynat/durdur/sar ikinizde aynı anda olur"><input type="checkbox" id="pipSync" checked> Senkron</label>
+      <span class="pip-sep"></span>
+      <button class="btn small" id="pipSmaller" title="Küçült">－</button>
+      <button class="btn small" id="pipBigger" title="Büyüt">＋</button>
+      <button class="btn small" id="pipEditBtn" title="Taşı / boyutlandır">✋</button>
+      <button class="btn small" id="pipHideBtn" title="Gizle / göster">👁</button>
+      <button class="btn small danger" id="pipClose" title="Kapat">✕</button>
     </div>
+    <div id="pipAsk" class="pip-ask hidden"><span id="pipAskText"></span> <button class="btn small primary" id="pipAskBtn">Dosyayı seç</button> <button class="btn small" id="pipAskNo">Boş ver</button></div>
 
     <div class="controls" id="controls">
       <button id="camBtn" class="ctrl voice-only" title="Kamera">📷<span>Kamera</span></button>
       <button id="screenBtn" class="ctrl voice-only" title="Ekran paylaş">🖥️<span>Ekran</span></button>
-      <button id="movieBtn" class="ctrl" title="Köşede film aç">🎬<span>Film</span></button>
+      <button id="movieBtn" class="ctrl" title="Ekran içinde ekran: oyun oynarken köşede video/film izle">🎬<span>EiE</span></button>
       <button id="overlayBtn" class="ctrl on" title="Overlay aç/kapa">🪟<span>Overlay</span></button>
       <button id="editOvBtn" class="ctrl" title="Overlay'i taşı">✋<span>Taşı</span></button>
       <button id="leaveBtn" class="ctrl danger voice-only" title="Sesten çık">📞<span>Çık</span></button>
@@ -283,7 +291,13 @@
           <label>İsimler</label>
           <select id="ovNames"><option value="all">Herkesi göster</option><option value="speaking">Sadece konuşanı göster</option><option value="none">Gösterme</option></select>
         </div>
-        <p class="muted small">Oyunu “Kenarlıksız pencere” modunda açarsan overlay oyunun üstünde görünür.</p>
+        <h3>Ekran içinde ekran (video penceresi)</h3>
+        <div class="set-grid">
+          <label>Saydamlık</label><input type="range" id="pipOpacity" min="30" max="100" value="100">
+          <label>Hızlı konum</label>
+          <div class="row"><button class="btn small" data-pipc="tl">↖ Sol üst</button><button class="btn small" data-pipc="tr">↗ Sağ üst</button><button class="btn small" data-pipc="bl">↙ Sol alt</button><button class="btn small" data-pipc="br">↘ Sağ alt</button></div>
+        </div>
+        <p class="muted small">Oyunu “Kenarlıksız pencere” (Borderless) modunda açarsan overlay ve video penceresi oyunun üstünde görünür.</p>
       </section>
 
       <section data-pane="notify" class="pane hidden">
@@ -324,6 +338,23 @@
     <h2>🎉 Yeni güncelleme hazır</h2>
     <p>OyunSes <b id="updModalVer"></b> indirildi. Şimdi kurmak ister misin? Uygulama birkaç saniyeliğine kapanıp açılır.</p>
     <div class="modal-foot"><button class="btn" id="updLater">Daha sonra hatırlat</button><button class="btn primary" id="updNow2">Şimdi güncelle</button></div>
+  </div>
+</div>
+
+<!-- EKRAN İÇİNDE EKRAN: KAYNAK SEÇ -->
+<div id="pipModal" class="modal hidden">
+  <div class="modal-card">
+    <h2>🎬 Ekran içinde ekran</h2>
+    <p class="muted small">Video oyunun üstünde küçük bir pencerede oynar. Mouse o pencereye takılmaz, tıklanmaz; oyun hep önde kalır.
+      Aynı ses kanalında ya da aramadaysanız arkadaşınla <b>senkron</b> izlersiniz.</p>
+    <h3>YouTube</h3>
+    <div class="row"><input id="ytUrl" placeholder="YouTube linkini yapıştır (youtube.com/watch?v=… veya youtu.be/…)" spellcheck="false"><button class="btn primary" id="ytOpen">Aç</button></div>
+    <div class="hint-line" id="ytHint"></div>
+    <h3>Bilgisayardan film / video</h3>
+    <div class="row"><button class="btn" id="pipFileBtn">📁 Dosya seç (MP4, WebM)</button><span class="muted small" style="align-self:center">Birlikte izlemek için arkadaşın da aynı dosyayı seçer.</span></div>
+    <h3>Arkadaşının paylaştığı ekran / kamera</h3>
+    <div id="pipStreams" class="pip-streams"><span class="muted small">Şu an paylaşılan ekran yok.</span></div>
+    <div class="modal-foot"><button class="btn" id="pipModalClose">Kapat</button></div>
   </div>
 </div>
 
