@@ -8,6 +8,25 @@
 </head>
 <body>
 
+<!-- HESABI TAMAMLA (ilk Google girişinden sonra) -->
+<div id="setup" class="screen hidden setup-bg">
+  <div class="join-card">
+    <div class="avatar big-av center-av" id="setupAv"></div>
+    <h1 id="setupTitle">Hesabını tamamla</h1>
+    <p class="muted center" id="setupSub">Google hesabınla kaydın oluştu. Bir kullanıcı adı ve şifre belirle; sonra ister Google ile ister kullanıcı adı ve şifrenle aynı hesaba girersin.</p>
+    <label>Kullanıcı adı</label>
+    <div class="uname-row"><span>@</span><input id="setupUser" maxlength="20" spellcheck="false" autocomplete="username"></div>
+    <div class="hint-line" id="setupUserHint">3-20 karakter: küçük harf, rakam, nokta, alt çizgi.</div>
+    <label>Şifre</label>
+    <input id="setupPass" type="password" maxlength="64" autocomplete="new-password" placeholder="En az 8 karakter">
+    <label>Şifre (tekrar)</label>
+    <input id="setupPass2" type="password" maxlength="64" autocomplete="new-password">
+    <button id="setupBtn" class="btn primary big">Hesabımı oluştur</button>
+    <div id="setupError" class="error"></div>
+    <button id="setupLogout" class="link-btn">Farklı bir Google hesabıyla gir</button>
+  </div>
+</div>
+
 <div id="splash" class="screen splash"><div class="logo">🎮</div><div class="muted">Yükleniyor…</div></div>
 
 <!-- GİRİŞ -->
@@ -17,7 +36,14 @@
     <h1>OyunSes</h1>
     <p class="muted">Arkadaşınla oyundan çıkmadan konuş.</p>
     <button id="googleBtn" class="btn google big"><span class="g">G</span> Google ile giriş yap</button>
-    <p class="muted small center">Tarayıcın açılacak, hesabını seçince buraya dönersin. Bir kere giriş yapman yeterli.</p>
+    <p class="muted small center">İlk kez mi geliyorsun? Google ile giriş yap; hesabın otomatik oluşur.</p>
+    <div class="or"><span>veya kullanıcı adınla gir</span></div>
+    <label>Kullanıcı adı</label>
+    <input id="loginUser" maxlength="20" autocomplete="username" placeholder="örn. emre.guler" spellcheck="false">
+    <label>Şifre</label>
+    <input id="loginPass" type="password" maxlength="64" autocomplete="current-password" placeholder="••••••••">
+    <button id="passLoginBtn" class="btn primary big">Giriş yap</button>
+    <p class="muted small center">Şifreni unuttuysan Google ile gir, Ayarlar &gt; Hesabım'dan yenisini belirle.</p>
     <div id="loginError" class="error"></div>
     <p class="muted small center" id="joinVer"></p>
   </div>
@@ -141,7 +167,11 @@
       </div>
     </div>
     <div id="friendsView" class="friends-view">
-      <div class="muted small pad">Arkadaş eklemek için bir sunucunun sağındaki üye listesinde kişiye tıkla, “Arkadaş ekle”yi seç.</div>
+      <div class="add-friend">
+        <div class="acc-label">ARKADAŞ EKLE</div>
+        <div class="row"><input id="addFriendUser" maxlength="21" placeholder="Kullanıcı adıyla ekle, örn. ali.yilmaz" spellcheck="false"><button class="btn primary" id="addFriendBtn">İstek gönder</button></div>
+        <div class="hint-line" id="addFriendHint">Sunucudaki üye listesinden kişiye tıklayarak da ekleyebilirsin.</div>
+      </div>
       <div id="friendList"></div>
     </div>
     <div id="dmView" class="dm-view hidden">
@@ -215,7 +245,19 @@
           <div class="avatar big-av" id="accAvatar"></div>
           <div><div class="acc-name" id="accName"></div><div class="muted small" id="accMail">Google hesabıyla giriş yapıldı</div></div>
         </div>
-        <p class="muted small">Adın ve fotoğrafın Google hesabından gelir. Uygulama sen çıkış yapana kadar oturumunu açık tutar.</p>
+        <div class="acc-rows">
+          <div class="acc-row"><div><div class="acc-label">KULLANICI ADI</div><div id="accUser">—</div></div><button class="btn" id="accUserBtn">Değiştir</button></div>
+          <div class="acc-row"><div><div class="acc-label">BAĞLI GOOGLE HESABI</div><div id="accGmail">—</div></div></div>
+          <div class="acc-row"><div><div class="acc-label">ŞİFRE</div><div id="accPassState">—</div></div><button class="btn" id="accPassBtn">Şifreyi değiştir</button></div>
+        </div>
+        <div id="accForm" class="acc-form hidden">
+          <div id="accFormUserWrap"><label>Yeni kullanıcı adı</label><div class="uname-row"><span>@</span><input id="accNewUser" maxlength="20" spellcheck="false"></div><div class="hint-line" id="accUserHint"></div></div>
+          <label id="accPassLabel">Yeni şifre</label><input id="accNewPass" type="password" maxlength="64" autocomplete="new-password" placeholder="En az 8 karakter">
+          <label>Şifre (tekrar)</label><input id="accNewPass2" type="password" maxlength="64" autocomplete="new-password">
+          <div class="modal-foot"><button class="btn" id="accCancel">Vazgeç</button><button class="btn primary" id="accSave">Kaydet</button></div>
+          <div id="accError" class="error"></div>
+        </div>
+        <p class="muted small">Google ile ya da kullanıcı adı + şifrenle girdiğinde aynı hesaba girersin. Adın ve fotoğrafın Google hesabından gelir. Uygulama sen çıkış yapana kadar oturumunu açık tutar.</p>
       </section>
 
       <section data-pane="voice" class="pane hidden">

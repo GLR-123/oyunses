@@ -106,6 +106,23 @@ function myName() { return st.user ? st.user.name : '?'; }
 
 // ---------- arka uç (Firebase) ----------
 let Backend = null;
+function userMail(name) { return `${String(name).toLowerCase()}@kullanici.oyunses.app`; }
+const UNAME_RE = /^[a-z0-9._]{3,20}$/;
+function authErr(e) {
+  const c = (e && e.code) || '';
+  return ({
+    'auth/invalid-credential': 'Kullanıcı adı veya şifre hatalı.',
+    'auth/wrong-password': 'Kullanıcı adı veya şifre hatalı.',
+    'auth/user-not-found': 'Kullanıcı adı veya şifre hatalı.',
+    'auth/invalid-email': 'Kullanıcı adı geçersiz.',
+    'auth/too-many-requests': 'Çok fazla deneme yapıldı. Birkaç dakika sonra tekrar dene.',
+    'auth/network-request-failed': 'İnternet bağlantısı yok gibi görünüyor.',
+    'auth/email-already-in-use': 'Bu kullanıcı adı alınmış, başka bir tane seç.',
+    'auth/credential-already-in-use': 'Bu kullanıcı adı alınmış, başka bir tane seç.',
+    'auth/weak-password': 'Şifre çok zayıf; en az 8 karakter kullan.',
+    'auth/requires-recent-login': 'Güvenlik için Google ile tekrar doğrulaman gerekiyor.',
+  })[c] || ('Bir hata oluştu: ' + ((e && e.message) || c));
+}
 function makeFirebaseBackend() {
   const FB = window.FB;
   const app = FB.initializeApp(FIREBASE_CONFIG);
@@ -125,6 +142,18 @@ function makeFirebaseBackend() {
       await window.native.flushStorage().catch(() => {});
     },
     logout: () => FB.signOut(auth),
+    // kullanıcı adı + şifre: Firebase'de "kullaniciadi@kullanici.oyunses.app" adresiyle aynı hesaba bağlanır
+    async loginWithPassword(name, pw) { await FB.signInWithEmailAndPassword(auth, userMail(name), pw); },
+    hasPassword() { const u = auth.currentUser; return !!(u && u.providerData.some((p) => p.providerId === 'password')); },
+    googleEmail() { const u = auth.currentUser; const g = u && u.providerData.find((p) => p.providerId === 'google.com'); return (g && g.email) || ''; },
+    async linkPassword(name, pw) { await FB.linkWithCredential(auth.currentUser, FB.EmailAuthProvider.credential(userMail(name), pw)); },
+    async unlinkPassword() { await FB.unlink(auth.currentUser, 'password'); },
+    async changePassword(pw) { await FB.updatePassword(auth.currentUser, pw); },
+    async reauthGoogle() {
+      const res = await window.native.googleLogin();
+      if (!res.ok) throw new Error(res.error);
+      await FB.reauthenticateWithCredential(auth.currentUser, FB.GoogleAuthProvider.credential(null, res.accessToken));
+    },
     on(path, cb) { return FB.onValue(r(path), (s) => cb(s.val()), (e) => console.warn('db', path, e.message)); },
     get: (path) => FB.get(r(path)).then((s) => s.val()),
     set: (path, v) => FB.set(r(path), v),
@@ -256,6 +285,22 @@ function onSpeaking(id, sp) {
 }
 
 // ---------- giriş ----------
+async function doPassLogin() {
+  const name = $('#loginUser').value.trim().replace(/^@/, '').toLowerCase();
+  const pw = $('#loginPass').value;
+  if (!UNAME_RE.test(name)) { $('#loginError').textContent = 'Kullanıcı adını kontrol et.'; return; }
+  if (!pw) { $('#loginError').textContent = 'Şifreni yaz.'; return; }
+  $('#loginError').textContent = 'Giriş yapılıyor…'; $('#passLoginBtn').disabled = true;
+  try {
+    await Backend.loginWithPassword(name, pw);
+    localStorage.setItem('oyunses-had-session', '1');
+    localStorage.setItem('oyunses-last-user', name);
+    await window.native.flushStorage().catch(() => {});
+    $('#loginError').textContent = ''; $('#loginPass').value = '';
+  } catch (e) { $('#loginError').textContent = authErr(e); }
+  finally { $('#passLoginBtn').disabled = false; }
+}
+
 async function doLogin() {
   $('#loginError').textContent = 'Tarayıcında Google hesabını seç…';
   $('#googleBtn').disabled = true;
@@ -272,12 +317,111 @@ function onUser(u) {
       $('#loginError').textContent = 'Önceki oturum açılamadı, lütfen bir kez daha giriş yap.';
     }
     st.loginShownOnce = true;
+    $('#setup').classList.add('hidden');
     $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
     return;
   }
   st.user = u;
   Backend.update('users/' + u.uid, { name: u.name, photo: u.photo }).catch(() => {});
-  $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+  $('#login').classList.add('hidden');
+  ensureAccount().then((ready) => { if (ready) enterApp(); });
+}
+
+// İlk Google girişinden sonra: kullanıcı adı ve şifre belirlenmemişse "hesabını tamamla" ekranı
+async function ensureAccount() {
+  let prof = {};
+  try { prof = (await Backend.get('users/' + st.user.uid)) || {}; } catch {}
+  st.username = prof.username || '';
+  if (st.username && Backend.hasPassword()) { localStorage.setItem('oyunses-last-user', st.username); return true; }
+  showSetup();
+  return false;
+}
+
+function asciiName(t) {
+  const m = { ç: 'c', ğ: 'g', ı: 'i', i: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' };
+  return String(t).toLocaleLowerCase('tr-TR').replace(/[çğıiöşüâîû]/g, (c) => m[c] || c)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '.').replace(/[^a-z0-9._]/g, '').replace(/\.{2,}/g, '.').replace(/^[._]+|[._]+$/g, '');
+}
+async function suggestUsername() {
+  let base = asciiName(st.user.name).slice(0, 15);
+  if (base.length < 3) base = 'oyuncu';
+  if (!(await Backend.get('usernames/' + base))) return base;
+  for (let i = 0; i < 20; i++) {
+    const c = base.slice(0, 15) + Math.floor(10 + Math.random() * 9990);
+    if (!(await Backend.get('usernames/' + c))) return c;
+  }
+  return base + Date.now() % 100000;
+}
+
+let unameTimer = null;
+function checkUsernameInput(input, hint, allowOwn) {
+  clearTimeout(unameTimer);
+  const v = input.value.trim().toLowerCase();
+  input.value = v.replace(/[^a-z0-9._]/g, '');
+  hint.className = 'hint-line';
+  if (!UNAME_RE.test(input.value)) { hint.textContent = '3-20 karakter: küçük harf, rakam, nokta, alt çizgi.'; hint.classList.add('bad'); return; }
+  hint.textContent = 'Kontrol ediliyor…';
+  unameTimer = setTimeout(async () => {
+    const owner = await Backend.get('usernames/' + input.value).catch(() => null);
+    const ok = !owner || (allowOwn && owner === st.user.uid);
+    hint.textContent = ok ? '✔ Bu kullanıcı adı kullanılabilir' : '✖ Bu kullanıcı adı alınmış';
+    hint.classList.add(ok ? 'ok' : 'bad');
+  }, 350);
+}
+
+async function showSetup() {
+  $('#app').classList.add('hidden'); $('#setup').classList.remove('hidden');
+  fillAvatar($('#setupAv'), st.user.name, st.user.photo);
+  $('#setupError').textContent = '';
+  const fixed = !!st.username;
+  $('#setupTitle').textContent = fixed ? 'Şifreni belirle' : `Hoş geldin, ${st.user.name.split(' ')[0]}!`;
+  $('#setupUser').disabled = fixed;
+  $('#setupUser').value = fixed ? st.username : await suggestUsername();
+  checkUsernameInput($('#setupUser'), $('#setupUserHint'), true);
+  setTimeout(() => (fixed ? $('#setupPass') : $('#setupUser')).focus(), 50);
+}
+
+function checkPasswords(a, b) {
+  if (a.length < 8) return 'Şifre en az 8 karakter olmalı.';
+  if (a !== b) return 'Şifreler aynı değil.';
+  return '';
+}
+
+async function saveSetup() {
+  const name = $('#setupUser').value.trim().toLowerCase();
+  const pw = $('#setupPass').value, pw2 = $('#setupPass2').value;
+  const err = !UNAME_RE.test(name) ? 'Kullanıcı adını kontrol et.' : checkPasswords(pw, pw2);
+  if (err) { $('#setupError').textContent = err; return; }
+  $('#setupBtn').disabled = true; $('#setupError').textContent = 'Hesabın hazırlanıyor…';
+  const uid = st.user.uid;
+  let claimed = false;
+  try {
+    const owner = await Backend.get('usernames/' + name);
+    if (owner && owner !== uid) throw { code: 'auth/email-already-in-use' };
+    if (!owner) { await Backend.set('usernames/' + name, uid); claimed = true; }
+    if (Backend.hasPassword()) { await Backend.unlinkPassword(); }
+    await Backend.linkPassword(name, pw);
+    if (st.username && st.username !== name) await Backend.remove('usernames/' + st.username).catch(() => {});
+    await Backend.update('users/' + uid, { username: name });
+    st.username = name;
+    localStorage.setItem('oyunses-last-user', name);
+    await window.native.flushStorage().catch(() => {});
+    $('#setupPass').value = $('#setupPass2').value = '';
+    $('#setup').classList.add('hidden');
+    enterApp();
+    toast(`Hesabın hazır! Artık @${name} ve şifrenle de girebilirsin ✔`, 6000);
+  } catch (e) {
+    if (claimed) await Backend.remove('usernames/' + name).catch(() => {});
+    $('#setupError').textContent = e.message && !e.code ? 'Kaydedilemedi: ' + e.message : authErr(e);
+  } finally { $('#setupBtn').disabled = false; }
+}
+
+function enterApp() {
+  if (st.entered) return;
+  st.entered = true;
+  const u = st.user;
+  $('#setup').classList.add('hidden');
+  $('#app').classList.remove('hidden');
   $('#meName').textContent = u.name;
   fillAvatar($('#meAvatar'), u.name, u.photo);
   if (!st.ov) openOverlay();
@@ -1147,7 +1291,7 @@ function updateButtons() {
 
 function openSettings(tab) {
   setSettingsTab(tab || 'account');
-  if (st.user) { fillAvatar($('#accAvatar'), st.user.name, st.user.photo); $('#accName').textContent = st.user.name; }
+  if (st.user) { fillAvatar($('#accAvatar'), st.user.name, st.user.photo); $('#accName').textContent = st.user.name; renderAccount(); }
   renderUpdatePane();
   $('#threshold').value = S.threshold;
   $('#noiseSup').checked = S.noiseSup;
@@ -1171,6 +1315,21 @@ function closeSettings() {
 
 function bindUI() {
   $('#googleBtn').onclick = doLogin;
+  $('#passLoginBtn').onclick = doPassLogin;
+  $('#loginPass').onkeydown = (e) => { if (e.key === 'Enter') doPassLogin(); };
+  $('#loginUser').onkeydown = (e) => { if (e.key === 'Enter') $('#loginPass').focus(); };
+  $('#loginUser').value = localStorage.getItem('oyunses-last-user') || '';
+  $('#setupUser').oninput = () => checkUsernameInput($('#setupUser'), $('#setupUserHint'), true);
+  $('#setupBtn').onclick = saveSetup;
+  $('#setupPass2').onkeydown = (e) => { if (e.key === 'Enter') saveSetup(); };
+  $('#setupLogout').onclick = async () => { await Backend.logout().catch(() => {}); location.reload(); };
+  $('#accUserBtn').onclick = () => openAccForm('user');
+  $('#accPassBtn').onclick = () => openAccForm('pass');
+  $('#accCancel').onclick = () => $('#accForm').classList.add('hidden');
+  $('#accSave').onclick = saveAccForm;
+  $('#accNewUser').oninput = () => checkUsernameInput($('#accNewUser'), $('#accUserHint'), true);
+  $('#addFriendBtn').onclick = addFriendByName;
+  $('#addFriendUser').onkeydown = (e) => { if (e.key === 'Enter') addFriendByName(); };
   $('#inviteBox').onclick = () => { navigator.clipboard.writeText(st.sid || '').then(() => toast('Davet kodu kopyalandı — arkadaşına gönder')).catch(() => {}); };
   $('#addServerBtn').onclick = () => { $('#serverError').textContent = ''; $('#serverModal').classList.remove('hidden'); $('#newServerName').focus(); };
   $('#serverCancel').onclick = () => $('#serverModal').classList.add('hidden');
@@ -1584,7 +1743,9 @@ function showUserMenu(uid, ev) {
   ev.stopPropagation();
   const menu = $('#userMenu'); menu.innerHTML = '';
   const head = document.createElement('div'); head.className = 'um-head';
-  const nm = document.createElement('span'); nm.textContent = uname(uid);
+  const nm = document.createElement('div'); nm.textContent = uname(uid);
+  const un = st.users[uid] && st.users[uid].username;
+  if (un) { const s2 = document.createElement('div'); s2.className = 'um-user'; s2.textContent = '@' + un; nm.append(s2); }
   head.append(avatarWithDot(uid), nm); menu.append(head);
   const add = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = () => { hideUserMenu(); fn(); }; menu.append(b); };
   if (uid === st.user.uid) add('⚙️ Ayarlarım', () => openSettings('account'));
@@ -1659,7 +1820,8 @@ function renderFriends() {
     const info = document.createElement('div'); info.className = 'info';
     const n = document.createElement('div'); n.className = 'name'; n.textContent = uname(uid);
     const sub = document.createElement('div'); sub.className = 'sub';
-    sub.textContent = x === 'in' ? 'Sana arkadaşlık isteği gönderdi' : x === 'out' ? 'İstek gönderildi' : online(uid) ? 'Çevrimiçi' : 'Çevrimdışı';
+    const un = st.users[uid] && st.users[uid].username;
+    sub.textContent = (un ? '@' + un + ' · ' : '') + (x === 'in' ? 'Sana arkadaşlık isteği gönderdi' : x === 'out' ? 'İstek gönderildi' : online(uid) ? 'Çevrimiçi' : 'Çevrimdışı');
     info.append(n, sub);
     const acts = document.createElement('div'); acts.className = 'acts';
     const btn = (t, title, fn, cls) => { const b = document.createElement('button'); b.className = 'circle-btn ' + (cls || ''); b.textContent = t; b.title = title; b.onclick = (e) => { e.stopPropagation(); fn(); }; acts.append(b); };
@@ -1874,6 +2036,84 @@ function renderUpdatePane() {
   $('#updBar').style.width = (u.percent || 0) + '%';
   $('#installUpdBtn').classList.toggle('hidden', u.state !== 'ready');
   $('#checkUpdBtn').disabled = u.state === 'checking' || u.state === 'downloading';
+}
+
+// ---------- hesap: kullanıcı adı ve şifre ----------
+function renderAccount() {
+  $('#accUser').textContent = st.username ? '@' + st.username : '—';
+  $('#accGmail').textContent = Backend.googleEmail() || 'Google ile giriş yapıldı';
+  $('#accMail').textContent = st.username ? '@' + st.username : '';
+  $('#accPassState').textContent = Backend.hasPassword() ? '•••••••• (kullanıcı adınla giriş açık)' : 'Belirlenmemiş';
+  $('#accForm').classList.add('hidden');
+}
+let accMode = null;
+function openAccForm(mode) {
+  accMode = mode;
+  $('#accForm').classList.remove('hidden'); $('#accError').textContent = '';
+  $('#accFormUserWrap').classList.toggle('hidden', mode !== 'user');
+  $('#accPassLabel').textContent = mode === 'user' ? 'Şifre (yeni ya da mevcut şifren)' : 'Yeni şifre';
+  $('#accNewUser').value = st.username || ''; $('#accUserHint').textContent = '';
+  $('#accNewPass').value = $('#accNewPass2').value = '';
+  (mode === 'user' ? $('#accNewUser') : $('#accNewPass')).focus();
+}
+async function withRecentLogin(fn) {
+  try { return await fn(); }
+  catch (e) {
+    if (e && e.code === 'auth/requires-recent-login') {
+      $('#accError').textContent = 'Güvenlik için tarayıcında Google ile bir kez doğrula…';
+      await Backend.reauthGoogle();
+      return await fn();
+    }
+    throw e;
+  }
+}
+async function saveAccForm() {
+  const pw = $('#accNewPass').value, pw2 = $('#accNewPass2').value;
+  const perr = checkPasswords(pw, pw2); if (perr) { $('#accError').textContent = perr; return; }
+  $('#accSave').disabled = true; $('#accError').textContent = 'Kaydediliyor…';
+  const uid = st.user.uid;
+  try {
+    if (accMode === 'pass') {
+      await withRecentLogin(() => Backend.hasPassword() ? Backend.changePassword(pw) : Backend.linkPassword(st.username, pw));
+      toast('Şifren değiştirildi ✔');
+    } else {
+      const name = $('#accNewUser').value.trim().toLowerCase();
+      if (!UNAME_RE.test(name)) throw new Error('Kullanıcı adını kontrol et.');
+      if (name !== st.username) {
+        const owner = await Backend.get('usernames/' + name);
+        if (owner && owner !== uid) throw { code: 'auth/email-already-in-use' };
+        if (!owner) await Backend.set('usernames/' + name, uid);
+        const old = st.username;
+        try {
+          await withRecentLogin(async () => { if (Backend.hasPassword()) await Backend.unlinkPassword(); await Backend.linkPassword(name, pw); });
+        } catch (e) {
+          await Backend.remove('usernames/' + name).catch(() => {});
+          if (old && !Backend.hasPassword()) await Backend.linkPassword(old, pw).catch(() => {});
+          throw e;
+        }
+        await Backend.update('users/' + uid, { username: name });
+        if (old) await Backend.remove('usernames/' + old).catch(() => {});
+        st.username = name; localStorage.setItem('oyunses-last-user', name);
+        toast(`Kullanıcı adın artık @${name} ✔`);
+      }
+    }
+    renderAccount();
+  } catch (e) { $('#accError').textContent = e.code ? authErr(e) : e.message; }
+  finally { $('#accSave').disabled = false; }
+}
+
+async function addFriendByName() {
+  const name = $('#addFriendUser').value.trim().replace(/^@/, '').toLowerCase();
+  const hint = $('#addFriendHint'); hint.className = 'hint-line';
+  if (!UNAME_RE.test(name)) { hint.textContent = 'Geçerli bir kullanıcı adı yaz.'; hint.classList.add('bad'); return; }
+  const uid = await Backend.get('usernames/' + name).catch(() => null);
+  if (!uid) { hint.textContent = `@${name} adında bir kullanıcı bulunamadı.`; hint.classList.add('bad'); return; }
+  if (uid === st.user.uid) { hint.textContent = 'Bu senin kullanıcı adın 🙂'; hint.classList.add('bad'); return; }
+  if (st.friends[uid] === 'friend') { hint.textContent = `@${name} zaten arkadaşın.`; return; }
+  watchUser(uid);
+  await addFriend(uid);
+  hint.textContent = `✔ @${name} kişisine istek gönderildi`; hint.classList.add('ok');
+  $('#addFriendUser').value = '';
 }
 
 function setSettingsTab(tab) {
