@@ -186,7 +186,8 @@ app.whenReady().then(() => {
   ipcMain.handle('google-login', async () => {
     try { return { ok: true, ...(await googleLogin()) }; } catch (e) { return { ok: false, error: e.message }; }
   });
-  ipcMain.on('install-update', () => { try { session.defaultSession.flushStorageData(); } catch {} if (autoUpdater) autoUpdater.quitAndInstall(true, true); });
+  // isSilent=false: kurulum sırasında ilerleme çubuklu küçük pencere görünür; bitince uygulama kendisi açılır
+  ipcMain.on('install-update', () => { try { session.defaultSession.flushStorageData(); } catch {} if (autoUpdater) autoUpdater.quitAndInstall(false, true); });
 
   ipcMain.handle('set-shortcuts', (e, map) => registerShortcuts(map));
 

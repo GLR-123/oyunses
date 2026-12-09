@@ -220,6 +220,7 @@
           <label>Konuşma hassasiyeti</label>
           <div class="meter-wrap"><div class="meter"><div id="micMeter"></div><div id="thrMark"></div></div><input type="range" id="threshold" min="1" max="60" value="10"><span class="muted small">Konuşunca yeşil çubuk beyaz çizgiyi geçmeli.</span></div>
           <label>Gürültü engelleme</label><label class="chk"><input type="checkbox" id="noiseSup" checked> Açık</label>
+          <label>Kendi kameram</label><label class="chk"><input type="checkbox" id="mirrorCam" checked> Ayna gibi göster (karşı taraf seni normal görür)</label>
         </div>
       </section>
 
@@ -266,6 +267,16 @@
     <p>OyunSes <b id="updModalVer"></b> indirildi. Şimdi kurmak ister misin? Uygulama birkaç saniyeliğine kapanıp açılır.</p>
     <div class="modal-foot"><button class="btn" id="updLater">Daha sonra hatırlat</button><button class="btn primary" id="updNow2">Şimdi güncelle</button></div>
   </div>
+</div>
+
+<!-- GÜNCELLENİYOR EKRANI -->
+<div id="updatingScreen" class="updating hidden">
+  <div class="logo">🔄</div>
+  <h2>OyunSes güncelleniyor</h2>
+  <p id="updatingText">Sürüm hazırlanıyor…</p>
+  <div class="progress big-prog"><div id="updatingBar"></div></div>
+  <p class="muted small">Uygulama kapanıp kurulum penceresi açılacak, bitince OyunSes kendiliğinden açılır.<br>Seste olduğun kanala otomatik geri girersin.</p>
+  <button class="btn" id="updCancel">Vazgeç</button>
 </div>
 
 <!-- ÜYE MENÜSÜ -->

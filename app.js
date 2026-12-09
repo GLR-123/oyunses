@@ -39,7 +39,7 @@ const HOTKEY_LABELS = {
 // ---------- ayarlar ----------
 function safeParse(t) { try { return JSON.parse(t) || {}; } catch { return {}; } }
 const S = Object.assign({
-  micId: '', spkId: '', threshold: 10, noiseSup: true, lastServer: '',
+  micId: '', spkId: '', threshold: 10, noiseSup: true, lastServer: '', mirrorCam: true,
   ovCorner: 'tr', ovSize: 'm', ovOpacity: 90, ovNames: 'all', hotkeys: {},
 }, safeParse(localStorage.getItem('oyunses')));
 S.hotkeys = { ...DEFAULT_HOTKEYS, ...S.hotkeys };
@@ -283,6 +283,23 @@ function onUser(u) {
   watchServers();
   startSocial();
   renderAll();
+  afterUpdateResume();
+}
+
+function afterUpdateResume() {
+  const from = localStorage.getItem('oyunses-updated-from');
+  if (from !== null && st.version && from !== st.version) toast(`OyunSes ${st.version} sürümüne güncellendi ✔`, 5000);
+  localStorage.removeItem('oyunses-updated-from');
+  const r = safeParse(localStorage.getItem('oyunses-resume'));
+  localStorage.removeItem('oyunses-resume');
+  if (r.sid && r.cid && Date.now() - r.at < 3 * 60 * 1000) {
+    // sunucu bilgisi gelince kanala geri gir
+    const tryJoin = (n) => {
+      if (st.servers[r.sid] && st.servers[r.sid].channels && st.servers[r.sid].channels[r.cid]) { selectServer(r.sid); joinVoice(r.sid, r.cid); }
+      else if (n > 0) setTimeout(() => tryJoin(n - 1), 500);
+    };
+    tryJoin(20);
+  }
 }
 
 async function logout() {
@@ -876,6 +893,7 @@ function renderTiles() {
     v.dataset.owner = it.owner;
     if (v.srcObject !== it.stream) { v.srcObject = it.stream; if (S.spkId && v.setSinkId) v.setSinkId(S.spkId).catch(() => {}); }
     v.muted = it.owner === 'me' || st.deaf;
+    el.classList.toggle('mirror', it.owner === 'me' && it.kind === 'camera' && S.mirrorCam);
     if (it.m) v.volume = it.m.volume;
     el.querySelector('.label').textContent = it.label;
     const ovOn = st.ovSource && st.ovSource.type === 'stream' && st.ovSource.owner === it.owner && st.ovSource.kind === it.kind;
@@ -955,6 +973,7 @@ function renderOverlay() {
     if (!stream) st.ovSource = null;
   }
   if (live.srcObject !== stream) live.srcObject = stream;
+  live.style.transform = st.ovSource && st.ovSource.owner === 'me' && st.ovSource.kind === 'camera' && S.mirrorCam ? 'scaleX(-1)' : '';
   live.classList.toggle('on', !!stream);
   const showMovie = !!(st.ovSource && st.ovSource.type === 'movie' && st.movie);
   movie.classList.toggle('on', showMovie);
@@ -1108,6 +1127,7 @@ function openSettings(tab) {
   renderUpdatePane();
   $('#threshold').value = S.threshold;
   $('#noiseSup').checked = S.noiseSup;
+  $('#mirrorCam').checked = S.mirrorCam;
   $('#ovCorner').value = S.ovCorner; $('#ovSize').value = S.ovSize;
   $('#ovOpacity').value = S.ovOpacity; $('#ovNames').value = S.ovNames;
   $('#thrMark').style.left = S.threshold + '%';
@@ -1155,6 +1175,8 @@ function bindUI() {
   $('#installUpdBtn').onclick = installUpdate;
   $('#updNow').onclick = installUpdate;
   $('#updNow2').onclick = installUpdate;
+  $('#updCancel').onclick = cancelUpdate;
+  $('#mirrorCam').onchange = () => { S.mirrorCam = $('#mirrorCam').checked; save(); renderTiles(); renderOverlay(); };
   $('#updLater').onclick = () => {
     $('#updateModal').classList.add('hidden');
     st.updSnoozeUntil = Date.now() + 2 * 3600 * 1000;
@@ -1498,10 +1520,33 @@ function maybeAskUpdate() {
   $('#updModalVer').textContent = st.update.version || '';
   $('#updateModal').classList.remove('hidden');
 }
+// güncelleme: önce ekranda geri sayım, sonra kurulum penceresi; bitince uygulama açılır ve sese geri girer
+let updTimer = null;
 function installUpdate() {
   if (st.update.state !== 'ready') return;
-  if (st.voice) broadcast({ t: 'bye' });
-  window.native.installUpdate();
+  $('#updateModal').classList.add('hidden');
+  $('#updatingScreen').classList.remove('hidden');
+  let left = 5;
+  const tick = () => {
+    $('#updatingText').textContent = `Sürüm ${st.update.version || ''} indirildi. ${left} saniye içinde kurulum başlıyor…`;
+    $('#updatingBar').style.width = ((5 - left) / 5) * 100 + '%';
+    if (left-- <= 0) {
+      clearInterval(updTimer);
+      $('#updatingText').textContent = 'Kurulum başlıyor…';
+      if (st.voice) {
+        localStorage.setItem('oyunses-resume', JSON.stringify({ ...st.voice, at: Date.now() }));
+        broadcast({ t: 'bye' });
+      }
+      localStorage.setItem('oyunses-updated-from', st.version || '');
+      setTimeout(() => window.native.installUpdate(), 400);
+    }
+  };
+  tick(); updTimer = setInterval(tick, 1000);
+}
+function cancelUpdate() {
+  clearInterval(updTimer);
+  $('#updatingScreen').classList.add('hidden');
+  toast('Güncelleme ertelendi. Ayarlar > Güncellemeler\'den istediğin zaman kurabilirsin.');
 }
 function renderUpdatePane() {
   const u = st.update || {};

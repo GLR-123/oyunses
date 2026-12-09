@@ -225,3 +225,10 @@ body.view-home #memberPanel, body.view-home .content{display:none}
 .tile:fullscreen video{width:100vw;height:100vh}
 .tile:fullscreen .tbtns{opacity:0} .tile:fullscreen:hover .tbtns{opacity:1}
 .tile:fullscreen .label{font-size:14px}
+
+.updating{position:fixed;inset:0;z-index:200;background:rgba(30,31,34,.97);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
+.updating .logo{font-size:48px;animation:spin 2s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.big-prog{width:320px;height:8px;margin:8px 0}
+#updatingBar{height:100%;width:0;background:var(--green);transition:width .3s}
+.tile.mirror video{transform:scaleX(-1)}
