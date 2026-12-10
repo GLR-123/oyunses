@@ -293,3 +293,6 @@ body.view-call #memberPanel{display:none} body.view-call #homePanel{display:none
 .pip-streams{display:flex;flex-wrap:wrap;gap:8px}
 .pip-streams button{background:var(--bg3);border:1px solid #3f4147;color:var(--text);border-radius:6px;padding:8px 12px}
 .pip-streams button:hover{border-color:var(--accent)}
+
+.splash-err{max-width:520px;text-align:center;color:#fa777c;font-size:13px;white-space:pre-wrap}
+.splash-btns{display:flex;gap:10px;margin-top:6px}

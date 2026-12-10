@@ -324,30 +324,60 @@ async function doLogin() {
   finally { $('#googleBtn').disabled = false; }
 }
 
+// Ekranlardan biri mutlaka görünsün: açılış ekranı ancak başka bir ekran gösterilince kapanır
+function showScreen(id) {
+  for (const x of ['splash', 'login', 'setup', 'app']) $('#' + x).classList.toggle('hidden', x !== id);
+}
+function splashStatus(text, err, buttons) {
+  showScreen('splash');
+  $('#splashText').textContent = text || 'Yükleniyor…';
+  $('#splashErr').textContent = err || ''; $('#splashErr').classList.toggle('hidden', !err);
+  $('#splashBtns').classList.toggle('hidden', !buttons);
+}
+
 function onUser(u) {
-  $('#splash').classList.add('hidden');
   if (!u) {
     st.user = null;
     if (localStorage.getItem('oyunses-had-session') && !st.loginShownOnce) {
       $('#loginError').textContent = 'Önceki oturum açılamadı, lütfen bir kez daha giriş yap.';
     }
     st.loginShownOnce = true;
-    $('#setup').classList.add('hidden');
-    $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
+    showScreen('login');
     return;
   }
   st.user = u;
   Backend.update('users/' + u.uid, { name: u.name, photo: u.photo }).catch(() => {});
-  $('#login').classList.add('hidden');
-  ensureAccount().then((ready) => { if (ready) enterApp(); });
+  splashStatus('Hesabın yükleniyor…');
+  ensureAccount().then((ready) => { if (ready) enterApp(); })
+    .catch((e) => splashStatus('Bir sorun oluştu', String((e && e.message) || e), true));
+}
+
+// veritabanı yanıt vermezse sonsuza kadar beklemesin
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 }
 
 // İlk Google girişinden sonra: kullanıcı adı ve şifre belirlenmemişse "hesabını tamamla" ekranı
 async function ensureAccount() {
-  let prof = {};
-  try { prof = (await Backend.get('users/' + st.user.uid)) || {}; } catch {}
+  const cacheKey = 'oyunses-acct-' + st.user.uid;
+  const cached = localStorage.getItem(cacheKey);
+  let prof = null;
+  for (let attempt = 0; !prof; attempt++) {
+    try { prof = (await withTimeout(Backend.get('users/' + st.user.uid), 8000)) || {}; }
+    catch (e) {
+      // daha önce hesabı tamamladıysa bağlantıyı beklemeden uygulamayı aç; veriler bağlanınca gelir
+      if (cached) { st.username = cached; return true; }
+      splashStatus('Sunucuya bağlanılıyor…', 'Bağlantı kurulamadı. İnternetini kontrol et; antivirüs ya da güvenlik duvarı OyunSes\'i engelliyor olabilir. Otomatik olarak tekrar deneniyor…', true);
+      await new Promise((r) => { st.retryNow = r; setTimeout(r, 5000); });
+      splashStatus('Tekrar bağlanılıyor…');
+    }
+  }
   st.username = prof.username || '';
-  if (st.username && Backend.hasPassword()) { localStorage.setItem('oyunses-last-user', st.username); return true; }
+  if (st.username && Backend.hasPassword()) {
+    localStorage.setItem('oyunses-last-user', st.username);
+    localStorage.setItem(cacheKey, st.username);
+    return true;
+  }
   showSetup();
   return false;
 }
@@ -385,7 +415,7 @@ function checkUsernameInput(input, hint, allowOwn) {
 }
 
 async function showSetup() {
-  $('#app').classList.add('hidden'); $('#setup').classList.remove('hidden');
+  showScreen('setup');
   fillAvatar($('#setupAv'), st.user.name, st.user.photo);
   $('#setupError').textContent = '';
   const fixed = !!st.username;
@@ -420,6 +450,7 @@ async function saveSetup() {
     await Backend.update('users/' + uid, { username: name });
     st.username = name;
     localStorage.setItem('oyunses-last-user', name);
+    localStorage.setItem('oyunses-acct-' + uid, name);
     await window.native.flushStorage().catch(() => {});
     $('#setupPass').value = $('#setupPass2').value = '';
     $('#setup').classList.add('hidden');
@@ -435,8 +466,7 @@ function enterApp() {
   if (st.entered) return;
   st.entered = true;
   const u = st.user;
-  $('#setup').classList.add('hidden');
-  $('#app').classList.remove('hidden');
+  showScreen('app');
   $('#meName').textContent = u.name;
   fillAvatar($('#meAvatar'), u.name, u.photo);
   if (!st.ov) openOverlay();
@@ -2338,7 +2368,7 @@ async function saveAccForm() {
         }
         await Backend.update('users/' + uid, { username: name });
         if (old) await Backend.remove('usernames/' + old).catch(() => {});
-        st.username = name; localStorage.setItem('oyunses-last-user', name);
+        st.username = name; localStorage.setItem('oyunses-last-user', name); localStorage.setItem('oyunses-acct-' + uid, name);
         toast(`Kullanıcı adın artık @${name} ✔`);
       }
     }
@@ -2370,7 +2400,17 @@ function loadScript(src) {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); });
 }
 
+// beklenmeyen bir hata olursa boş ekran yerine ne olduğunu göster
+function fatal(msg) {
+  if (!$('#app').classList.contains('hidden')) { toast('Hata: ' + msg, 6000); return; }
+  splashStatus('Bir sorun oluştu', msg + '\n\n“Tekrar dene”ye bas. Sorun sürerse bu yazının fotoğrafını gönder.', true);
+}
+window.addEventListener('error', (e) => fatal(e.message || String(e.error)));
+window.addEventListener('unhandledrejection', (e) => { const m = (e.reason && e.reason.message) || String(e.reason); if (!/timeout/.test(m)) fatal(m); });
+
 (async function init() {
+  $('#splashRetry').onclick = () => { if (st.retryNow) st.retryNow(); else location.reload(); };
+  $('#splashLogout').onclick = async () => { try { await Backend.logout(); } catch {} localStorage.removeItem('oyunses-had-session'); location.reload(); };
   bindUI();
   document.body.classList.add('novoice');
   try {

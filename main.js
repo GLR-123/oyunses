@@ -154,6 +154,18 @@ function createMain() {
   });
   mainWin.loadFile('index.html');
 
+  // hata kaydı: %APPDATA%\\OyunSes\\oyunses-log.txt (sorun olursa buradan bakılır)
+  const fs = require('fs');
+  const logFile = path.join(app.getPath('userData'), 'oyunses-log.txt');
+  const log = (line) => { try { fs.appendFileSync(logFile, `[${new Date().toISOString()}] ${line}\n`); } catch {} };
+  try { if (fs.existsSync(logFile) && fs.statSync(logFile).size > 2e6) fs.unlinkSync(logFile); } catch {}
+  log(`OyunSes ${app.getVersion()} başladı`);
+  mainWin.webContents.on('console-message', (e, level, message) => { if (level >= 2) log(`konsol: ${message}`); });
+  // arayüz çökerse ya da donarsa kendini yeniden yükle
+  mainWin.webContents.on('render-process-gone', (e, d) => { log(`arayüz çöktü: ${d.reason}`); setTimeout(() => { if (mainWin) mainWin.reload(); }, 1000); });
+  mainWin.on('unresponsive', () => { log('arayüz yanıt vermiyor'); setTimeout(() => { if (mainWin && mainWin.webContents.isCrashed()) mainWin.reload(); }, 5000); });
+  mainWin.webContents.on('did-fail-load', (e, code, desc) => { log(`sayfa yüklenemedi: ${code} ${desc}`); setTimeout(() => { if (mainWin) mainWin.loadFile('index.html'); }, 1500); });
+
   // Overlay penceresi: şeffaf, her zaman üstte, odak almaz, mouse tıklamaları içinden geçer
   mainWin.webContents.setWindowOpenHandler(({ frameName }) => {
     if (frameName === 'oyunses-pip') {

@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src * ws: wss:; media-src * blob: data: mediastream:; img-src * data: blob:; frame-src https://*.firebaseapp.com https://*.firebasedatabase.app https://www.youtube.com https://www.youtube-nocookie.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' https://*.firebasedatabase.app https://*.firebaseio.com; style-src 'self' 'unsafe-inline'; connect-src * ws: wss:; media-src * blob: data: mediastream:; img-src * data: blob:; frame-src https://*.firebaseapp.com https://*.firebasedatabase.app https://www.youtube.com https://www.youtube-nocookie.com">
 <title>OyunSes</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -27,7 +27,15 @@
   </div>
 </div>
 
-<div id="splash" class="screen splash"><div class="logo">🎮</div><div class="muted">Yükleniyor…</div></div>
+<div id="splash" class="screen splash">
+  <div class="logo">🎮</div>
+  <div class="muted" id="splashText">Yükleniyor…</div>
+  <div class="splash-err hidden" id="splashErr"></div>
+  <div class="splash-btns hidden" id="splashBtns">
+    <button class="btn primary" id="splashRetry">Tekrar dene</button>
+    <button class="btn" id="splashLogout">Çıkış yap</button>
+  </div>
+</div>
 
 <!-- GİRİŞ -->
 <div id="login" class="screen hidden">
