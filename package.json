@@ -1,7 +1,7 @@
 {
   "name": "oyunses",
   "productName": "OyunSes",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "Oyun oynarken arkadaşınla sesli sohbet, ekran paylaşımı ve overlay",
   "main": "main.js",
   "scripts": {
@@ -23,6 +23,7 @@
       "index.html",
       "style.css",
       "app.js",
+      "chat.js",
       "lib/**",
       "icon.png",
       "package.json"

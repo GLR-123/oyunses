@@ -86,7 +86,7 @@
     </div>
 
     <div class="channels">
-      <div class="channel-title"><span>SES KANALLARI</span><button id="addChannelBtn" class="mini" title="Kanal ekle">+</button></div>
+      <div class="channel-title"><span>KANALLAR</span><button id="addChannelBtn" class="mini" title="Kanal ya da kategori ekle">+</button></div>
       <div id="channelList"></div>
       <div id="noServer" class="muted small pad hidden">Soldaki <b>+</b> ile bir sunucu oluştur ya da arkadaşının davet koduyla katıl.</div>
     </div>
@@ -116,6 +116,11 @@
   <main class="content">
     <div class="topbar">
       <span id="chanTitle">OyunSes</span>
+      <div class="text-tools hidden" id="textTools">
+        <button class="icon-btn" id="pinsBtn" title="Sabitlenmiş mesajlar">📌</button>
+        <button class="icon-btn" id="galleryBtn" title="Medya galerisi">🖼️</button>
+        <input id="searchInput" class="search-input" placeholder="Bu kanalda ara" spellcheck="false">
+      </div>
       <span class="update hidden" id="updateBar">Güncelleme hazır <button class="btn small primary" id="updNow">Kur</button></span>
       <span class="hint" id="hotkeyHint"></span>
     </div>
@@ -128,6 +133,23 @@
       </div>
       <div id="tiles" class="tiles"></div>
     </div>
+
+    <section id="textView" class="text-view hidden">
+      <div id="msgList" class="msg-list"></div>
+      <div class="composer-wrap">
+        <div id="mentionBox" class="mention-box hidden"></div>
+        <div id="replyBar" class="reply-bar hidden"><span id="replyText"></span><button class="mini" id="replyCancel" title="Vazgeç">✕</button></div>
+        <div id="attachBar" class="attach-bar hidden"></div>
+        <div class="composer">
+          <button class="comp-btn" id="attachBtn" title="Fotoğraf / dosya ekle (en fazla 1 MB, fotoğraflar otomatik küçültülür)">＋</button>
+          <textarea id="msgInput" rows="1" maxlength="2000" placeholder="Mesaj gönder"></textarea>
+          <button class="comp-btn" id="emojiBtn" title="Emoji">😀</button>
+        </div>
+        <div id="emojiPick" class="emoji-pick hidden"></div>
+        <div id="chanTyping" class="typing"></div>
+      </div>
+      <input type="file" id="chatFile" multiple hidden>
+    </section>
 
     <div id="pipPanel" class="pip-panel hidden">
       <span class="pip-src" id="pipTitle">EiE</span>
@@ -163,6 +185,12 @@
       <input id="chatInput" placeholder="Kanala mesaj yaz (Enter)..." maxlength="300">
     </div>
   </main>
+
+  <aside id="sidePanel" class="side-panel hidden">
+    <div class="side-head"><span id="sideTitle"></span><button class="mini" id="sideClose" title="Kapat">✕</button></div>
+    <div id="sideBody" class="side-body"></div>
+    <div id="threadComposer" class="thread-composer hidden"><textarea id="threadInput" rows="1" maxlength="2000" placeholder="Diziye yanıt yaz"></textarea></div>
+  </aside>
 
   <aside id="memberPanel" class="members">
     <div id="memberList2"></div>
@@ -213,11 +241,23 @@
 <!-- KANAL EKLE -->
 <div id="channelModal" class="modal hidden">
   <div class="modal-card small-card">
-    <h2>Ses kanalı ekle</h2>
-    <input id="newChannelName" maxlength="24" placeholder="örn. Farming" style="width:100%">
-    <div class="modal-foot"><button class="btn" id="channelCancel">İptal</button><button class="btn primary" id="channelCreate">Ekle</button></div>
+    <h2 id="chModalTitle">Kanal oluştur</h2>
+    <div class="ch-types" id="chTypeBox">
+      <label class="ch-type"><input type="radio" name="chType" value="text" checked><b># Yazı</b><span>Mesaj, resim, dosya, tepki</span></label>
+      <label class="ch-type"><input type="radio" name="chType" value="voice"><b>🔊 Ses</b><span>Sesli sohbet, ekran paylaşımı</span></label>
+    </div>
+    <label class="fl">Kanal adı</label>
+    <input id="newChannelName" maxlength="24" placeholder="örn. genel ya da Farming" style="width:100%">
+    <label class="fl">Kategori</label>
+    <select id="newChannelCat" style="width:100%"></select>
+    <div class="modal-foot"><button class="btn" id="channelCancel">İptal</button><button class="btn primary" id="channelCreate">Oluştur</button></div>
+    <h3>Yeni kategori</h3>
+    <div class="row"><input id="newCatName" maxlength="24" placeholder="örn. OYUNLAR"><button class="btn" id="catCreate">Kategori ekle</button></div>
   </div>
 </div>
+
+<!-- RESİM BÜYÜTME -->
+<div id="lightbox" class="lightbox hidden"><img id="lightboxImg" alt=""><div class="muted small">Kapatmak için tıkla ya da Esc</div></div>
 
 <!-- EKRAN SEÇİCİ -->
 <div id="picker" class="modal hidden">
@@ -399,5 +439,6 @@
 <script src="lib/peerjs.min.js"></script>
 <script src="lib/firebase.js"></script>
 <script src="app.js"></script>
+<script src="chat.js"></script>
 </body>
 </html>

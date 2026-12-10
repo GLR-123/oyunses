@@ -474,6 +474,7 @@ function enterApp() {
   ensurePeer();
   watchServers();
   startSocial();
+  chatInit();
   renderAll();
   afterUpdateResume();
   renderMe();
@@ -515,7 +516,9 @@ function watchServers() {
     for (const sid of ids) {
       if (st.serverUnsubs[sid]) continue;
       st.serverUnsubs[sid] = Backend.on('servers/' + sid, (srv) => {
+        const firstLoad = !st.servers[sid];
         if (!srv) { delete st.servers[sid]; } else st.servers[sid] = srv;
+        if (firstLoad && srv && st.sid === sid && !CH.cid) chatOnServerSelected(sid);
         if (!st.sid && srv && (S.lastServer === sid || !(st.serverIds || []).includes(S.lastServer))) selectServer(sid);
         else if (st.sid === sid && !srv) selectServer(Object.keys(st.servers)[0] || null);
         renderServers(); renderChannels(); renderMemberPanel();
@@ -534,6 +537,7 @@ function selectServer(sid) {
   if (sid) {
     S.lastServer = sid; save();
     st.presenceUnsub = Backend.on('presence/' + sid, (val) => { st.presence = val || {}; renderChannels(); renderMemberPanel(); });
+    chatOnServerSelected(sid);
   }
   renderServers(); renderChannels(); renderMemberPanel();
 }
@@ -548,6 +552,7 @@ function renderServers() {
     b.title = srv.name + ' (sağ tık: sunucudan ayrıl)';
     b.onclick = () => selectServer(sid);
     b.oncontextmenu = (e) => { e.preventDefault(); leaveServer(sid); };
+    chatDecorateServer(b, sid);
     box.append(b);
   }
 }
@@ -561,7 +566,7 @@ async function createServer() {
     await Backend.set('servers/' + sid, {
       name: name.slice(0, 30), owner: uid, created: Date.now(),
       members: { [uid]: true },
-      channels: { genel: { name: 'Genel', order: 0 } },
+      channels: { sohbet: { name: 'genel', order: 0, type: 'text' }, genel: { name: 'Genel', order: 1 } },
     });
     await Backend.set(`userServers/${uid}/${sid}`, true);
     $('#serverModal').classList.add('hidden'); $('#newServerName').value = '';
@@ -621,8 +626,12 @@ function renderChannels() {
   $('#noServer').classList.toggle('hidden', !!srv || Object.keys(st.servers).length > 0);
   const box = $('#channelList'); box.innerHTML = '';
   if (!srv) return;
-  const chans = Object.entries(srv.channels || {}).sort((a, b) => (a[1].order || 0) - (b[1].order || 0));
-  for (const [cid, ch] of chans) {
+  renderChannelList(srv, box); // chat.js: kategoriler + yazı ve ses kanalları
+}
+
+// tek bir ses kanalı satırı (içindeki kişilerle birlikte)
+function voiceChannelEl(cid, ch, srv) {
+  {
     const inThis = st.voice && st.voice.sid === st.sid && st.voice.cid === cid;
     const wrap = document.createElement('div'); wrap.className = 'chan' + (inThis ? ' active' : '');
     const row = document.createElement('div'); row.className = 'chan-row';
@@ -632,8 +641,9 @@ function renderChannels() {
       const del = document.createElement('button'); del.className = 'del'; del.textContent = '✕'; del.title = 'Kanalı sil';
       del.onclick = (e) => { e.stopPropagation(); deleteChannel(cid); };
       row.append(del);
+      row.oncontextmenu = (e) => { e.preventDefault(); channelMenu(cid, e); };
     }
-    row.onclick = () => joinVoice(st.sid, cid);
+    row.onclick = () => { joinVoice(st.sid, cid); chatShowStage(); };
     wrap.append(row);
     const users = Object.entries((st.presence && st.presence[cid]) || {});
     for (const [uid, p] of users) {
@@ -665,7 +675,7 @@ function renderChannels() {
       }
       wrap.append(u);
     }
-    box.append(wrap);
+    return wrap;
   }
 }
 
@@ -818,7 +828,8 @@ function renderAll() {
   $('#voiceBar').classList.toggle('hidden', !st.voice);
   $('#vbChannel').textContent = isDm ? `📞 ${uname(st.voice.other)}` + (st.call && !st.call.connectedAt ? ' — aranıyor…' : '') : ch ? `${ch.name} / ${srv.name}` : '';
   $('#chanTitle').textContent = isDm ? `📞 ${uname(st.voice.other)} ile arama` + (st.call && !st.call.connectedAt ? ' — çalıyor…' : '') : ch ? '🔊 ' + ch.name : 'OyunSes';
-  $('#vbChannel').onclick = isDm ? () => setView('call') : null;
+  $('#vbChannel').onclick = isDm ? () => setView('call') : () => { if (!st.voice) return; if (st.sid !== st.voice.sid) selectServer(st.voice.sid); chatShowStage(); };
+  if (st.view === 'server' && document.body.classList.contains('text-mode') && CH.cid && st.servers[CH.sid] && st.servers[CH.sid].channels[CH.cid]) $('#chanTitle').textContent = '# ' + st.servers[CH.sid].channels[CH.cid].name;
   $('#emptyText').textContent = isDm ? (st.call && st.call.connectedAt ? `${uname(st.voice.other)} ile konuşuyorsun.` : `${uname(st.voice.other)} aranıyor…`) : st.voice ? 'Sesli sohbettesin.' : 'Soldan bir ses kanalına tıkla, sese gir.';
   $('#meStatus').textContent = st.deaf ? 'Ses kapalı' : st.muted ? 'Mikrofon kapalı' : st.voice ? (isDm ? 'Aramada' : 'Seste') : ({ dnd: 'Rahatsız etmeyin', invisible: 'Görünmez' }[st.mode] || 'Çevrimiçi');
   renderChannels(); renderTiles(); renderOverlay(); updateButtons();
@@ -1707,6 +1718,9 @@ function bindUI() {
 function setView(v) {
   if (v === 'call' && !(st.voice && st.voice.kind === 'dm')) v = 'home';
   st.view = v;
+  // yazı kanalı görünümü sadece sunucu ekranında; arama ve ana sayfada ses/arama ekranı görünür
+  document.body.classList.toggle('text-mode', v === 'server' && !!CH.textActive && !!CH.cid);
+  if ($('#textTools')) $('#textTools').classList.toggle('hidden', !(v === 'server' && CH.textActive && CH.cid));
   document.body.classList.toggle('view-home', v === 'home');
   document.body.classList.toggle('view-call', v === 'call');
   $('#homeSide').classList.toggle('hidden', v === 'server');
@@ -1808,15 +1822,16 @@ function startSocial() {
 function updateHomeBadge() {
   const n = Object.values(st.dmIndex).filter((e) => e && e.unread && e.from !== st.user.uid).length
     + Object.values(st.friends).filter((x) => x === 'in').length;
+  const total = n + (typeof CH !== 'undefined' ? Object.keys(CH.mentions).length : 0);
   $('#homeBadge').textContent = n; $('#homeBadge').classList.toggle('hidden', !n);
   let dataUrl = '';
-  if (n) {
+  if (total) {
     const c = document.createElement('canvas'); c.width = c.height = 32;
     const g = c.getContext('2d'); g.fillStyle = '#da373c'; g.beginPath(); g.arc(16, 16, 16, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#fff'; g.font = 'bold 20px Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(n > 9 ? '9+' : String(n), 16, 17); dataUrl = c.toDataURL();
+    g.fillText(total > 9 ? '9+' : String(total), 16, 17); dataUrl = c.toDataURL();
   }
-  window.native.badge({ count: n, dataUrl });
+  window.native.badge({ count: total, dataUrl });
 }
 
 // ---------- bildirimler ----------
@@ -1832,6 +1847,7 @@ function onNotificationClick(a) {
   if (a.type === 'dm') openDm(a.uid);
   else if (a.type === 'friends') { st.friendTab = 'pending'; setView('home'); showFriends(); }
   else if (a.type === 'home') setView('home');
+  else if (a.type === 'msg') chatJump(a.sid, a.cid, a.mid);
 }
 
 // ---------- durum (çevrimiçi / rahatsız etmeyin / görünmez) ----------

@@ -1,0 +1,158 @@
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "status": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "userServers": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "servers": {
+      "$sid": {
+        ".read": "auth != null && data.child('members').child(auth.uid).exists()",
+        ".write": "auth != null && (!data.exists() || data.child('members').child(auth.uid).exists())",
+        "members": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('servers').child($sid).child('owner').exists()"
+          }
+        }
+      }
+    },
+    "presence": {
+      "$sid": {
+        ".read": "auth != null && root.child('servers').child($sid).child('members').child(auth.uid).exists()",
+        "$cid": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('servers').child($sid).child('members').child(auth.uid).exists()"
+          }
+        }
+      }
+    },
+    "friends": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$fuid": {
+          ".write": "auth != null && (auth.uid === $uid || auth.uid === $fuid)"
+        }
+      }
+    },
+    "dms": {
+      "$dm": {
+        ".read": "auth != null && ($dm.beginsWith(auth.uid + '_') || $dm.endsWith('_' + auth.uid))",
+        "messages": {
+          "$mid": {
+            ".write": "auth != null && ($dm.beginsWith(auth.uid + '_') || $dm.endsWith('_' + auth.uid)) && ((!data.exists() && newData.child('from').val() === auth.uid) || (data.exists() && data.child('from').val() === auth.uid && !newData.exists()))"
+          }
+        }
+      }
+    },
+    "dmIndex": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$other": {
+          ".write": "auth != null && (auth.uid === $uid || auth.uid === $other)"
+        }
+      }
+    },
+    "prefs": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "ring": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$from": {
+          ".read": "auth != null && auth.uid === $from",
+          ".write": "auth != null && (auth.uid === $uid || auth.uid === $from)"
+        }
+      }
+    },
+    "dmcall": {
+      "$dm": {
+        ".read": "auth != null && ($dm.beginsWith(auth.uid + '_') || $dm.endsWith('_' + auth.uid))",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && ($dm.beginsWith(auth.uid + '_') || $dm.endsWith('_' + auth.uid))"
+        }
+      }
+    },
+    "typing": {
+      "$dm": {
+        ".read": "auth != null && ($dm.beginsWith(auth.uid + '_') || $dm.endsWith('_' + auth.uid))",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && ($dm.beginsWith(auth.uid + '_') || $dm.endsWith('_' + auth.uid))"
+        }
+      }
+    },
+    "usernames": {
+      "$name": {
+        ".read": true,
+        ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()))",
+        ".validate": "$name.matches(/^[a-z0-9._]{3,20}$/)"
+      }
+    },
+    "chan": {
+      "$sid": {
+        ".read": "auth != null && root.child('servers').child($sid).child('members').child(auth.uid).exists()",
+        "$cid": {
+          "messages": {
+            "$mid": {
+              ".write": "auth != null && root.child('servers').child($sid).child('members').child(auth.uid).exists() && ((!data.exists() && newData.child('from').val() === auth.uid) || (data.exists() && data.child('from').val() === auth.uid && (!newData.exists() || newData.child('from').val() === auth.uid)) || (data.exists() && !newData.exists() && root.child('servers').child($sid).child('owner').val() === auth.uid))",
+              ".validate": "!newData.exists() || (newData.child('text').isString() && newData.child('text').val().length <= 2000)",
+              "reactions": {
+                "$emoji": {
+                  "$uid": {
+                    ".write": "auth != null && auth.uid === $uid && root.child('servers').child($sid).child('members').child(auth.uid).exists()"
+                  }
+                }
+              }
+            }
+          },
+          "threads": {
+            "$root": {
+              "$mid": {
+                ".write": "auth != null && root.child('servers').child($sid).child('members').child(auth.uid).exists() && ((!data.exists() && newData.child('from').val() === auth.uid) || (data.exists() && data.child('from').val() === auth.uid && (!newData.exists() || newData.child('from').val() === auth.uid)) || (data.exists() && !newData.exists() && root.child('servers').child($sid).child('owner').val() === auth.uid))",
+                ".validate": "!newData.exists() || (newData.child('text').isString() && newData.child('text').val().length <= 2000)"
+              }
+            }
+          },
+          "pins": {
+            "$mid": {
+              ".write": "auth != null && root.child('servers').child($sid).child('owner').val() === auth.uid"
+            }
+          }
+        }
+      }
+    },
+    "chanTyping": {
+      "$sid": {
+        ".read": "auth != null && root.child('servers').child($sid).child('members').child(auth.uid).exists()",
+        "$cid": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('servers').child($sid).child('members').child(auth.uid).exists()"
+          }
+        }
+      }
+    },
+    "mentions": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$mid": {
+          ".write": "auth != null && (auth.uid === $uid || (!data.exists() && newData.child('from').val() === auth.uid))"
+        }
+      }
+    }
+  }
+}

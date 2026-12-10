@@ -1,0 +1,37 @@
+# OyunSes — Geliştirici notları (devir teslim)
+
+Windows için Discord benzeri sesli sohbet uygulaması. Sürüm: package.json içindeki `version`.
+
+## Mimari
+- **Electron** masaüstü uygulaması. Derleyici/paketleyici: electron-builder (NSIS kurulum, otomatik güncelleme: electron-updater + GitHub Releases).
+- `main.js` — ana süreç: pencereler (ana pencere, overlay, "ekran içinde ekran" penceresi), global kısayollar, sistem tepsisi, Windows bildirimleri, Google girişi (sistem tarayıcısı + localhost:53682-53684 dönüş adresi, OAuth implicit flow, gizli anahtar yok), güncelleme akışı, hata kaydı (`%APPDATA%\OyunSes\oyunses-log.txt`).
+- `preload.js` — `window.native` köprüsü (IPC).
+- `app.js` — tüm arayüz mantığı (tek dosya, bölümler `// ---------- başlık ----------` ile ayrılmış).
+- `index.html`, `style.css` — arayüz.
+- `lib/peerjs.min.js` — WebRTC eşleştirme (PeerJS bulut sunucusu 0.peerjs.com). Ses/görüntü P2P mesh.
+- `lib/firebase.js` — `src/fb-entry.js` dosyasından esbuild ile üretilir: `npx esbuild src/fb-entry.js --bundle --minify --format=iife --target=chrome120 --outfile=lib/firebase.js`
+- Overlay ve EiE pencereleri `window.open('about:blank', ...)` ile açılır; ana pencereyle aynı kaynak olduğu için MediaStream doğrudan aktarılır. Ana süreç bunları tıklanmaz (setIgnoreMouseEvents), odak almaz, her zaman üstte yapar.
+
+## Arka uç: Firebase (proje: oyunses-d7557, depo sahibinin Google hesabında)
+- Auth: Google + E-posta/Şifre. Kullanıcı adı girişi = `kullaniciadi@kullanici.oyunses.app` sahte e-postasıyla şifre kimlik bilgisinin Google hesabına **bağlanması** (linkWithCredential). Aynı uid.
+- Realtime Database (europe-west1). Kurallar: `firebase-database-rules.json` (konsolda Realtime Database > Rules'a yapıştırılır).
+- Veri yolları: `users/{uid}` (name, photo, username), `usernames/{ad}`=uid, `status/{uid}`, `prefs/{uid}` (pins, mode), `userServers/{uid}/{sid}`, `servers/{sid}` (name, owner, members, channels), `presence/{sid}/{cid}/{uid}` (ses kanalındakiler + peerId), `friends/{uid}/{fuid}` ('in'|'out'|'friend'), `dms/{a_b}/messages`, `dmIndex/{uid}/{other}`, `ring/{callee}/{caller}`, `dmcall/{a_b}/{uid}`, `typing/{a_b}/{uid}`.
+- Sunucu davet kodu = sunucu kimliği (8 karakter).
+
+## Test
+- `test/mock-backend.js` + `test/mock-server.js`: Firebase yerine yerel WebSocket sahte arka uç. Uygulamada `localStorage['oyunses-mock']` ayarlıysa kullanılır (pakete girmez).
+- Testler Playwright (`playwright-core` `_electron`) ile birden fazla uygulama kopyası açılarak, yerel PeerJS sunucusu (`peer` paketi) ve sahte cihazlarla (`--use-fake-device-for-media-stream`) yapıldı.
+
+## Yayınlama
+1. `package.json` içinde `version` artır.
+2. `main` dalına push et. GitHub Actions (`.github/workflows/release.yml`, windows-latest) kurulum dosyasını derleyip GitHub Releases'e yayınlar. `build/beforePack.js` yayın kaydını önceden açar (eşzamanlı yükleme çakışmasını önler). `build/afterPack.js` kullanılmayan büyük DLL'leri çıkarır.
+3. Kullanıcıların uygulaması güncellemeyi indirir ve "Şimdi güncelle / Daha sonra" diye sorar.
+- **Önemli:** Gizli anahtar (OAuth client secret vb.) depoya koyma; depo herkese açık ve GitHub push koruması engeller.
+
+## Bilinen sınırlar
+- P2P mesh: görüntülüde ~5-6, seste ~8-10 kişi.
+- Firebase ücretsiz plan: 100 eşzamanlı bağlantı, 1 GB veri; dosya depolama (Storage) Blaze planı ister.
+- Overlay oyuna enjekte edilmez; oyun "Kenarlıksız pencere" modunda olmalı.
+
+## Planlanmış ama yapılmamış işler
+Yazılı sunucu kanalları, roller/yetkiler, bas-konuş, soundboard, profil/kapak fotoğrafı, oyun algılama, etkinlikler/forum, moderasyon (ayrıntılı liste kullanıcının talimat dosyasında).
