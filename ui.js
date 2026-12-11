@@ -14,14 +14,14 @@ function uiRenderVoice() {
   if (on) $('#emptyStage').classList.add('hidden');
   if (!on) { box.innerHTML = ''; return; }
   const people = [{ id: 'me', uid: st.user.uid, name: myName(), photo: st.user.photo, muted: st.muted || st.deaf, deaf: st.deaf, cam: st.cam }];
-  for (const m of readyMembers()) people.push({ id: m.id, uid: m.uid, name: m.name, photo: m.photo, muted: m.muted, deaf: m.deaf, cam: m.streams.camera, m });
+  for (const m of readyMembers()) people.push({ id: m.id, uid: m.uid, name: m.name, photo: m.photo, muted: m.muted || m.localMute, deaf: m.deaf, cam: m.noVideo ? null : m.streams.camera, m });
   const keep = new Set();
   for (const p of people) {
     keep.add(p.id);
     let el = [...box.children].find((c) => c.dataset.pid === p.id);
     if (!el) {
       el = document.createElement('div'); el.className = 'pcard'; el.dataset.pid = p.id;
-      el.innerHTML = '<div class="avatar pav"></div><video autoplay playsinline muted></video><div class="plabel"></div><div class="pflags"></div><div class="pbtns"><button data-a="pip">🎬 EiE</button><button data-a="full">⛶</button></div>';
+      el.innerHTML = '<div class="avatar pav"></div><video autoplay playsinline muted></video><div class="plabel"></div><div class="pflags"></div><div class="pbtns"><button data-a="pip">🎬 Köşede izle</button><button data-a="full">⛶</button></div>';
       el.querySelector('[data-a=full]').onclick = (e) => { e.stopPropagation(); toggleFullscreen(el); };
       el.ondblclick = () => { if (el.classList.contains('cam')) toggleFullscreen(el); };
       const id = p.id;
@@ -31,7 +31,12 @@ function uiRenderVoice() {
         if (cur && cur.type === 'stream' && cur.owner === id && cur.kind === 'camera') pipClose();
         else pipSetSource({ type: 'stream', owner: id, kind: 'camera', label: (el.dataset.name || '') + ' — Kamera' });
       };
-      if (p.uid && p.id !== 'me') el.oncontextmenu = (e) => { e.preventDefault(); showUserMenu(p.uid, e); };
+      if (p.id !== 'me') {
+        const mb = document.createElement('button'); mb.className = 'pmore'; mb.title = 'Diğer'; mb.innerHTML = iconSvg('more');
+        mb.onclick = (e) => { e.stopPropagation(); cardMenu(mb, id); };
+        el.append(mb);
+        el.oncontextmenu = (e) => { e.preventDefault(); cardMenu(mb, id); };
+      }
       box.append(el);
     }
     el.dataset.name = p.name;
@@ -255,3 +260,141 @@ function askText(title, value) {
     document.body.append(wrap); setTimeout(() => { inp.focus(); inp.select(); }, 0);
   });
 }
+
+// ================= 1.9: ses kontrolleri =================
+// ---------- açılır menü ----------
+function ddClose() { $('#ddMenu').classList.add('hidden'); $('#ddMenu').dataset.owner = ''; }
+function ddOpen(anchor, items, o = {}) {
+  const menu = $('#ddMenu');
+  if (!menu.classList.contains('hidden') && menu.dataset.owner === (anchor.id || '') && anchor.id) return ddClose();
+  menu.innerHTML = ''; menu.dataset.owner = anchor.id || '';
+  for (const it of items) {
+    if (!it) continue;
+    if (it.h) { const h = document.createElement('div'); h.className = 'dd-h'; h.textContent = it.h; menu.append(h); continue; }
+    if (it.sep) { const d = document.createElement('div'); d.className = 'dd-sep'; menu.append(d); continue; }
+    if (it.range) {
+      const w = document.createElement('div'); w.className = 'dd-range';
+      const r = document.createElement('input'); r.type = 'range'; r.min = it.range.min || 0; r.max = it.range.max || 100; r.value = it.range.value;
+      r.oninput = () => it.range.oninput(+r.value); w.append(r); menu.append(w); continue;
+    }
+    const b = document.createElement('button'); b.className = 'dd-i' + (it.danger ? ' danger' : '');
+    const l = document.createElement('span'); l.textContent = it.label;
+    if (it.sub) { const s2 = document.createElement('span'); s2.className = 'dd-sub'; s2.textContent = it.sub; l.append(s2); }
+    b.append(l);
+    if (it.check !== undefined) { const c = document.createElement('span'); c.className = 'chk' + (it.check ? ' on' : ''); c.textContent = it.check ? '✓' : ''; b.append(c); }
+    else if (it.radio !== undefined) { const c = document.createElement('span'); c.className = 'radio' + (it.radio ? ' on' : ''); b.append(c); }
+    else if (it.icon) b.insertAdjacentHTML('beforeend', iconSvg(it.icon));
+    else if (it.arrow) { const c = document.createElement('span'); c.textContent = '›'; b.append(c); }
+    b.onclick = (e) => { e.stopPropagation(); if (!it.keep) ddClose(); it.onClick && it.onClick(); if (it.keep) ddOpen.last && ddOpen(ddOpen.last.anchor, ddOpen.last.build(), ddOpen.last.o); };
+    menu.append(b);
+  }
+  menu.classList.remove('hidden');
+  const r = anchor.getBoundingClientRect(), mr = menu.getBoundingClientRect();
+  let left = o.right ? r.right - mr.width : r.left + r.width / 2 - mr.width / 2;
+  left = Math.max(8, Math.min(left, innerWidth - mr.width - 8));
+  let top = r.top - mr.height - 8; if (top < 8) top = Math.min(r.bottom + 8, innerHeight - mr.height - 8);
+  menu.style.left = left + 'px'; menu.style.top = top + 'px';
+}
+// yeniden çizilebilen menü (onay kutuları değişince kapanmasın)
+function ddOpenLive(anchor, build, o = {}) { ddOpen.last = { anchor, build, o }; ddClose(); ddOpen(anchor, build(), o); }
+document.addEventListener('mousedown', (e) => { if (!e.target.closest('#ddMenu') && !e.target.closest('.caret') && !e.target.closest('#moreBtn') && !e.target.closest('.pmore')) ddClose(); });
+window.addEventListener('blur', ddClose);
+
+async function listDevices(kind) { try { return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === kind); } catch { return []; } }
+async function micMenu(anchor) {
+  const mics = await listDevices('audioinput'), spks = await listDevices('audiooutput');
+  ddOpenLive(anchor, () => [
+    { h: 'Giriş aygıtı' },
+    ...mics.map((d, i) => ({ label: d.label || `Mikrofon ${i + 1}`, radio: (S.micId || mics[0].deviceId) === d.deviceId, keep: true, onClick: () => { S.micId = d.deviceId; save(); switchMic(); } })),
+    { h: 'Çıkış aygıtı' },
+    ...spks.map((d, i) => ({ label: d.label || `Hoparlör ${i + 1}`, radio: (S.spkId || 'default') === d.deviceId, keep: true, onClick: () => setSpeaker(d.deviceId) })),
+    { sep: 1 },
+    { label: 'Gürültü engelleme', check: !!S.noiseSup, keep: true, onClick: () => toggleNoise() },
+    { label: 'Ses ayarları', icon: 'gear', onClick: () => openSettings('voice') },
+  ]);
+}
+async function spkMenu(anchor) {
+  const spks = await listDevices('audiooutput');
+  ddOpenLive(anchor, () => [
+    { h: 'Çıkış aygıtı' },
+    ...spks.map((d, i) => ({ label: d.label || `Hoparlör ${i + 1}`, radio: (S.spkId || 'default') === d.deviceId, keep: true, onClick: () => setSpeaker(d.deviceId) })),
+    { sep: 1 }, { label: 'Ses ayarları', icon: 'gear', onClick: () => openSettings('voice') },
+  ]);
+}
+async function camMenu(anchor) {
+  const cams = await listDevices('videoinput');
+  ddOpenLive(anchor, () => [
+    { h: 'Kamera' },
+    ...(cams.length ? cams.map((d, i) => ({ label: d.label || `Kamera ${i + 1}`, radio: (S.camId || cams[0].deviceId) === d.deviceId, keep: true, onClick: async () => { S.camId = d.deviceId; save(); if (st.cam) await switchCamera(); } })) : [{ label: 'Kamera bulunamadı' }]),
+    { sep: 1 },
+    { label: 'Video arka planı ve filtreler', icon: 'sparkle', onClick: openVideoFx },
+    { label: 'Görüntümü aynala', check: !!S.mirrorCam, keep: true, onClick: () => { S.mirrorCam = !S.mirrorCam; save(); renderAll(); } },
+  ]);
+}
+function moreMenu(anchor) {
+  ddOpenLive(anchor, () => [
+    { label: 'Oyun üstü pencere (overlay)', sub: 'Konuşanları oyunun köşesinde göster', check: !!st.ovVisible, keep: true, onClick: () => toggleOverlay() },
+    { label: 'Overlay\'i taşı / boyutlandır', check: !!st.ovEdit, keep: true, onClick: () => toggleEdit() },
+    { sep: 1 },
+    { label: 'Kanal sohbetini göster', check: document.body.classList.contains('chat-open'), keep: true, onClick: toggleChat },
+    { label: 'Tam ekran', icon: 'full', onClick: () => toggleFullscreen(document.querySelector('.content')) },
+    { sep: 1 },
+    { label: 'Ses ve görüntü ayarları', icon: 'gear', onClick: () => openSettings('voice') },
+    { label: 'Kısayollar', arrow: 1, onClick: () => openSettings('keys') },
+  ], { right: true });
+}
+function cardMenu(anchor, pid) {
+  const m = st.members.get(pid); if (!m) return;
+  ddOpenLive(anchor, () => [
+    m.uid ? { label: 'Profili görüntüle', icon: 'user', onClick: () => { S.dmProfile = true; save(); openDm(m.uid); } } : null,
+    m.uid ? { label: 'Mesaj gönder', icon: 'msg', onClick: () => openDm(m.uid) } : null,
+    { sep: 1 }, { h: 'Kullanıcı ses seviyesi' },
+    { range: { min: 0, max: 100, value: Math.round(m.volume * 100), oninput: (v) => { m.volume = v / 100; applyMemberVolume(m); } } },
+    { label: 'Sustur', check: !!m.localMute, keep: true, onClick: () => { m.localMute = !m.localMute; if (m.audio) m.audio.muted = st.deaf || m.localMute; uiRenderVoice(); } },
+    { label: 'Ses panosunu kapat', check: !!m.noSb, keep: true, onClick: () => { m.noSb = !m.noSb; } },
+    { label: 'Görüntüyü kapat', check: !!m.noVideo, keep: true, onClick: () => { m.noVideo = !m.noVideo; uiRenderVoice(); renderTiles(); } },
+    m.uid ? { sep: 1 } : null,
+    m.uid ? { label: 'Diğer seçenekler', arrow: 1, onClick: () => { const r = anchor.getBoundingClientRect(); showUserMenu(m.uid, { stopPropagation() {}, clientX: r.left, clientY: r.top }); } } : null,
+  ], { right: true });
+}
+
+// ---------- işlemler ----------
+function setSpeaker(id) {
+  S.spkId = id; save();
+  for (const m of st.members.values()) if (m.audio && m.audio.setSinkId) m.audio.setSinkId(id).catch(() => {});
+  document.querySelectorAll('video').forEach((v) => { if (v.setSinkId) v.setSinkId(id).catch(() => {}); });
+  if ($('#spkSelect')) $('#spkSelect').value = id;
+}
+function toggleNoise() {
+  S.noiseSup = !S.noiseSup; save();
+  if ($('#noiseSup')) $('#noiseSup').checked = S.noiseSup;
+  switchMic(); updateButtons();
+  toast(S.noiseSup ? 'Gürültü engelleme açık' : 'Gürültü engelleme kapalı');
+}
+function toggleChat() {
+  document.body.classList.toggle('chat-open');
+  $('#chatDot').classList.add('hidden');
+  if (document.body.classList.contains('chat-open')) setTimeout(() => $('#chatInput').focus(), 0);
+}
+async function switchCamera() {
+  if (!st.cam) return;
+  stopShare('camera');
+  await toggleCam();
+}
+
+(function bindVoiceUi() {
+  $('#vbCam').onclick = toggleCam;
+  $('#vbScreen').onclick = toggleScreen;
+  $('#vbAct').onclick = openPipModal;
+  $('#vbSb').onclick = () => openSoundboard($('#vbSb'));
+  $('#sbBtn').onclick = () => openSoundboard($('#sbBtn'));
+  $('#vbNoise').onclick = toggleNoise;
+  $('#vbLeave').onclick = () => (st.voice && st.voice.kind === 'dm' ? endCall('hangup') : leaveVoice());
+  $('#micCaret').onclick = (e) => { e.stopPropagation(); micMenu($('#micCaret')); };
+  $('#ctlMicCaret').onclick = (e) => { e.stopPropagation(); micMenu($('#ctlMicCaret')); };
+  $('#spkCaret').onclick = (e) => { e.stopPropagation(); spkMenu($('#spkCaret')); };
+  $('#camCaret').onclick = (e) => { e.stopPropagation(); camMenu($('#camCaret')); };
+  $('#moreBtn').onclick = (e) => { e.stopPropagation(); moreMenu($('#moreBtn')); };
+  $('#chatToggle').onclick = toggleChat;
+  $('#stageFull').onclick = () => toggleFullscreen(document.querySelector('.content'));
+})();

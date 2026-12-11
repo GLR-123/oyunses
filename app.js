@@ -41,15 +41,15 @@ const HOTKEY_LABELS = {
   deafen: 'Sesi tamamen kapat',
   overlay: 'Overlay göster / gizle',
   edit: "Overlay'i taşı",
-  movie: 'EiE: video oynat / durdur',
+  movie: 'Köşe video: video oynat / durdur',
   answer: 'Gelen aramayı kabul et',
-  pipShow: 'EiE: göster / gizle',
-  pipBack: 'EiE: 10 sn geri',
-  pipFwd: 'EiE: 10 sn ileri',
-  pipVolUp: 'EiE: sesi aç',
-  pipVolDown: 'EiE: sesi kıs',
-  pipBig: 'EiE: pencereyi büyüt',
-  pipSmall: 'EiE: pencereyi küçült',
+  pipShow: 'Köşe video: göster / gizle',
+  pipBack: 'Köşe video: 10 sn geri',
+  pipFwd: 'Köşe video: 10 sn ileri',
+  pipVolUp: 'Köşe video: sesi aç',
+  pipVolDown: 'Köşe video: sesi kıs',
+  pipBig: 'Köşe video: pencereyi büyüt',
+  pipSmall: 'Köşe video: pencereyi küçült',
 };
 
 // ---------- ayarlar ----------
@@ -895,6 +895,7 @@ function onData(m, d) {
       addChat(m.name, text); ovNote(`${m.name}: ${text}`); break;
     }
     case 'pip': onPipRemote(m, d); break;
+    case 'sb': sbOnRemote(m, d); break;
   }
 }
 
@@ -942,7 +943,7 @@ function attachAudio(m, stream) {
   if (m.audio && m.audio.srcObject === stream) return;
   if (!m.audio) { m.audio = document.createElement('audio'); m.audio.autoplay = true; document.body.appendChild(m.audio); }
   m.audio.srcObject = stream;
-  m.audio.muted = st.deaf; m.audio.volume = m.volume;
+  m.audio.muted = st.deaf || !!m.localMute; m.audio.volume = m.volume;
   if (S.spkId && m.audio.setSinkId) m.audio.setSinkId(S.spkId).catch(() => {});
   m.audio.play().catch(() => {});
   watchLevel(m.id, stream);
@@ -957,7 +958,7 @@ function toggleDeaf() { st.deaf = !st.deaf; applyAudioState(true); }
 function applyAudioState(withBeep) {
   const micOn = !st.muted && !st.deaf;
   if (st.mic) st.mic.getAudioTracks().forEach((t) => { t.enabled = micOn; });
-  for (const m of st.members.values()) if (m.audio) m.audio.muted = st.deaf;
+  for (const m of st.members.values()) if (m.audio) m.audio.muted = st.deaf || !!m.localMute;
   document.querySelectorAll('.tile video').forEach((v) => { if (v.dataset.owner !== 'me') v.muted = st.deaf; });
   if (withBeep) beep(micOn ? 'on' : 'off');
   broadcast({ t: 'state', muted: !micOn, deaf: st.deaf });
@@ -1018,7 +1019,7 @@ async function toggleCam() {
   if (st.cam) return stopShare('camera');
   if (!st.voice) return toast('Önce bir ses kanalına gir.');
   try {
-    st.cam = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } }, audio: false });
+    st.cam = await fxOpenCamera();
   } catch { return toast('Kamera açılamadı.'); }
   for (const m of readyMembers()) sendStream(m.id, 'camera');
   renderAll();
@@ -1071,7 +1072,7 @@ function toggleFullscreen(el) {
 function stopShare(kind) {
   const s = kind === 'screen' ? st.screen : st.cam;
   if (!s) return;
-  s.getTracks().forEach((t) => t.stop());
+  if (s.stopFx) s.stopFx(); else s.getTracks().forEach((t) => t.stop());
   if (kind === 'screen') st.screen = null; else st.cam = null;
   for (const m of st.members.values()) {
     if (m.out[kind]) { try { m.out[kind].close(); } catch {} delete m.out[kind]; }
@@ -1092,6 +1093,7 @@ function renderTiles() {
   const items = [];
   if (st.screen) items.push({ owner: 'me', kind: 'screen', stream: st.screen, label: 'Sen — Ekran' });
   for (const m of readyMembers()) {
+    if (m.noVideo) continue;
     for (const k of ['screen']) {
       if (m.streams[k]) items.push({ owner: m.id, kind: k, stream: m.streams[k], label: `${m.name} — ${k === 'screen' ? 'Ekran' : 'Kamera'}`, m });
     }
@@ -1125,7 +1127,7 @@ function renderTiles() {
     if (it.m) v.volume = it.m.volume;
     el.querySelector('.label').textContent = it.label;
     const ovOn = st.pip.src && st.pip.src.type === 'stream' && st.pip.src.owner === it.owner && st.pip.src.kind === it.kind;
-    const b = el.querySelector('[data-a=ov]'); b.classList.toggle('on', !!ovOn); b.textContent = ovOn ? 'EiE\'den kaldır' : '🎬 EiE\'de izle';
+    const b = el.querySelector('[data-a=ov]'); b.classList.toggle('on', !!ovOn); b.textContent = ovOn ? 'Köşeden kaldır' : '🎬 Köşede izle';
   }
   for (const c of [...box.children]) if (!keep.has(c.dataset.key)) { const v = c.querySelector('video'); if (v) v.srcObject = null; c.remove(); }
   $('#emptyStage').classList.toggle('hidden', items.length > 0 || !!st.voice);
@@ -1489,6 +1491,7 @@ function addChat(name, text, sys) {
   if (sys) { row.className = 'muted'; row.textContent = '• ' + text; }
   else { const b = document.createElement('b'); b.textContent = name + ': '; row.append(b, document.createTextNode(text)); }
   log.append(row); log.scrollTop = log.scrollHeight;
+  if (!sys && !document.body.classList.contains('chat-open') && $('#chatDot')) $('#chatDot').classList.remove('hidden');
   while (log.children.length > 200) log.firstChild.remove();
 }
 function sysChat(text) { addChat('', text, true); ovNote(text); }
@@ -1560,6 +1563,9 @@ function updateButtons() {
   $('#movieBtn').classList.toggle('on', !!st.pip.src);
   $('#overlayBtn').classList.toggle('on', st.ovVisible);
   $('#editOvBtn').classList.toggle('on', st.ovEdit);
+  $('#vbCam').classList.toggle('on', !!st.cam); $('#vbScreen').classList.toggle('on', !!st.screen); $('#vbAct').classList.toggle('on', !!st.pip.src);
+  $('#vbNoise').classList.toggle('on', !!S.noiseSup); $('#vbNoise').title = 'Gürültü engelleme: ' + (S.noiseSup ? 'açık' : 'kapalı');
+  $('#camBtn').title = st.cam ? 'Kamerayı kapat' : 'Kamerayı aç'; $('#screenBtn').title = st.screen ? 'Paylaşımı durdur' : 'Ekran paylaş';
   $('#screenBtn').querySelector('span').textContent = st.screen ? 'Durdur' : 'Ekran';
 }
 
@@ -1686,7 +1692,7 @@ function bindUI() {
   $('#pipClose').onclick = pipClose;
   window.native.onPipBounds((b) => { S.pipBounds = b; save(); });
   $('#pipOpacity').oninput = () => { S.pipOpacity = +$('#pipOpacity').value; save(); window.native.pip('opacity', S.pipOpacity / 100); };
-  document.querySelectorAll('[data-pipc]').forEach((b) => { b.onclick = () => { if (!st.pip.src) return toast('Önce EiE\'de bir video aç.'); window.native.pip('corner', b.dataset.pipc); }; });
+  document.querySelectorAll('[data-pipc]').forEach((b) => { b.onclick = () => { if (!st.pip.src) return toast('Önce Birlikte İzle ile bir video aç.'); window.native.pip('corner', b.dataset.pipc); }; });
   st.pip.vol = S.pipVol != null ? S.pipVol : 80; $('#pipVol').value = st.pip.vol;
   $('#overlayBtn').onclick = () => toggleOverlay();
   $('#editOvBtn').onclick = () => toggleEdit();

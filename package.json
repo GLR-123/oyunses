@@ -1,7 +1,7 @@
 {
   "name": "oyunses",
   "productName": "OyunSes",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Oyun oynarken arkadaşınla sesli sohbet, ekran paylaşımı ve overlay",
   "main": "main.js",
   "scripts": {
@@ -26,6 +26,9 @@
       "chat.js",
       "emoji.js",
       "ui.js",
+      "sounds.js",
+      "camfx.js",
+      "icons.js",
       "i18n.js",
       "lib/**",
       "icon.png",

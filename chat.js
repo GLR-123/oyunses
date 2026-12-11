@@ -574,7 +574,7 @@ async function addFiles(files) {
       if (/^image\/(png|jpe?g|webp|bmp)$/i.test(f.type)) {
         CH.attach.push({ kind: 'image', name: f.name || 'resim.jpg', type: 'image/jpeg', data: await shrinkImage(f), size: f.size });
       } else if (f.size > MAX_FILE) {
-        toast(`“${f.name}” 1 MB'tan büyük. Ücretsiz planda büyük dosya/video gönderilemiyor; ekran paylaşımıyla ya da EiE ile gösterebilirsin.`, 7000);
+        toast(`“${f.name}” 1 MB'tan büyük. Ücretsiz planda büyük dosya/video gönderilemiyor; ekran paylaşımıyla ya da Birlikte İzle ile gösterebilirsin.`, 7000);
       } else {
         CH.attach.push({ kind: f.type === 'image/gif' ? 'image' : 'file', name: f.name, type: f.type || 'application/octet-stream', data: await readAsDataURL(f), size: f.size });
       }

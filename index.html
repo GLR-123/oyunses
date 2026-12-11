@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' https://*.firebasedatabase.app https://*.firebaseio.com; style-src 'self' 'unsafe-inline'; connect-src * ws: wss:; media-src * blob: data: mediastream:; img-src * data: blob:; frame-src https://*.firebaseapp.com https://*.firebasedatabase.app https://www.youtube.com https://www.youtube-nocookie.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval' https://*.firebasedatabase.app https://*.firebaseio.com; style-src 'self' 'unsafe-inline'; connect-src * ws: wss: blob: data:; media-src * blob: data: mediastream:; img-src * data: blob:; frame-src https://*.firebaseapp.com https://*.firebasedatabase.app https://www.youtube.com https://www.youtube-nocookie.com">
 <title>OyunSes</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -93,11 +93,20 @@
     </div>
 
     <div id="voiceBar" class="voice-bar hidden">
-      <div class="vb-left">
-        <div class="vb-title"><span id="vbSignal" class="signal" title="Bağlantı kalitesi ölçülüyor…"><i></i><i></i><i></i></span><span>Ses Bağlantısı</span></div>
-        <div class="vb-sub" id="vbChannel"></div>
+      <div class="vb-top">
+        <div class="vb-left">
+          <div class="vb-title"><span id="vbSignal" class="signal" title="Bağlantı kalitesi ölçülüyor…"><i></i><i></i><i></i></span><span>Ses Bağlantısı</span></div>
+          <div class="vb-sub" id="vbChannel"></div>
+        </div>
+        <button id="vbNoise" class="ib" data-icon="wave" title="Gürültü engelleme"></button>
+        <button id="vbLeave" class="ib" data-icon="hangup" title="Bağlantıyı kes"></button>
       </div>
-      <button id="vbLeave" class="icon-btn vb-leave" title="Bağlantıyı kes">✆</button>
+      <div class="vb-row">
+        <button id="vbCam" class="vb-btn" data-icon="cam" title="Kamera"></button>
+        <button id="vbScreen" class="vb-btn" data-icon="screen" title="Ekran paylaş"></button>
+        <button id="vbAct" class="vb-btn" data-icon="activity" title="Birlikte İzle"></button>
+        <button id="vbSb" class="vb-btn" data-icon="soundboard" data-sb-anchor="1" title="Ses panosu"></button>
+      </div>
     </div>
 
     <div class="user-panel">
@@ -109,9 +118,9 @@
         </div>
       </div>
       <div class="icons">
-        <button id="muteBtn" class="icon-btn" title="Mikrofon">🎤</button>
-        <button id="deafBtn" class="icon-btn" title="Kulaklık">🎧</button>
-        <button id="settingsBtn" class="icon-btn" title="Ayarlar">⚙️</button>
+        <span class="ib-group"><button id="muteBtn" class="ib" data-icon="mic" title="Mikrofon aç / kapa"></button><button id="micCaret" class="ib caret" data-icon="caret" title="Ses ayarları"></button></span>
+        <span class="ib-group"><button id="deafBtn" class="ib" data-icon="head" title="Sesi kapat / aç"></button><button id="spkCaret" class="ib caret" data-icon="caret" title="Çıkış aygıtı"></button></span>
+        <button id="settingsBtn" class="ib" data-icon="gear" title="Ayarlar"></button>
       </div>
     </div>
   </aside>
@@ -156,7 +165,7 @@
     </section>
 
     <div id="pipPanel" class="pip-panel hidden">
-      <span class="pip-src" id="pipTitle">EiE</span>
+      <span class="pip-src" id="pipTitle">Birlikte İzle</span>
       <button class="btn small" id="pipBack" title="10 sn geri">⏪</button>
       <button class="btn small" id="pipPlay" title="Oynat / durdur">▶</button>
       <button class="btn small" id="pipFwd" title="10 sn ileri">⏩</button>
@@ -175,14 +184,24 @@
     <div id="pipAsk" class="pip-ask hidden"><span id="pipAskText"></span> <button class="btn small primary" id="pipAskBtn">Dosyayı seç</button> <button class="btn small" id="pipAskNo">Boş ver</button></div>
 
     <div class="controls" id="controls">
-      <button id="ctlMic" class="ctrl voice-only" title="Mikrofon aç / kapa">🎤<span>Mikrofon</span></button>
-      <button id="ctlDeaf" class="ctrl voice-only" title="Sesi kapat / aç">🎧<span>Ses</span></button>
-      <button id="camBtn" class="ctrl voice-only" title="Kamera">📷<span>Kamera</span></button>
-      <button id="screenBtn" class="ctrl voice-only" title="Ekran paylaş">🖥️<span>Ekran</span></button>
-      <button id="movieBtn" class="ctrl" title="Ekran içinde ekran: oyun oynarken köşede video/film izle">🎬<span>EiE</span></button>
-      <button id="overlayBtn" class="ctrl on" title="Overlay aç/kapa">🪟<span>Overlay</span></button>
-      <button id="editOvBtn" class="ctrl" title="Overlay'i taşı">✋<span>Taşı</span></button>
-      <button id="leaveBtn" class="ctrl danger voice-only" title="Sesten çık">📞<span>Çık</span></button>
+      <div class="cgroup voice-only">
+        <button id="ctlMic" class="cb" data-icon="mic" title="Mikrofon aç / kapa"></button><button id="ctlMicCaret" class="cb caret" data-icon="caret" title="Ses ayarları"></button>
+      </div>
+      <div class="cgroup voice-only">
+        <button id="camBtn" class="cb" data-icon="cam" title="Kamera"></button><button id="camCaret" class="cb caret" data-icon="caret" title="Kamera ayarları ve filtreler"></button>
+      </div>
+      <div class="cgroup">
+        <button id="screenBtn" class="cb voice-only" data-icon="screen" title="Ekran paylaş"><span hidden>Ekran</span></button>
+        <button id="movieBtn" class="cb" data-icon="activity" title="Birlikte İzle (film / YouTube)"></button>
+        <button id="sbBtn" class="cb voice-only" data-icon="soundboard" data-sb-anchor="1" title="Ses panosu"></button>
+        <button id="moreBtn" class="cb" data-icon="more" title="Diğer seçenekler"></button>
+      </div>
+      <button id="leaveBtn" class="cb hang voice-only" data-icon="hangup" title="Bağlantıyı kes"></button>
+      <div class="ccorner">
+        <button id="chatToggle" class="ib" data-icon="chat" title="Kanal sohbetini göster / gizle"><i class="cdot hidden" id="chatDot"></i></button>
+        <button id="stageFull" class="ib" data-icon="full" title="Tam ekran"></button>
+      </div>
+      <button id="overlayBtn" class="hidden on"></button><button id="editOvBtn" class="hidden"></button><button id="ctlDeaf" class="hidden"></button>
       <input type="file" id="movieFile" accept="video/*,.mkv" hidden>
     </div>
 
@@ -356,7 +375,7 @@
           <label>İsimler</label>
           <select id="ovNames"><option value="all">Herkesi göster</option><option value="speaking">Sadece konuşanı göster</option><option value="none">Gösterme</option></select>
         </div>
-        <h3>Ekran içinde ekran (video penceresi)</h3>
+        <h3>Birlikte İzle — köşedeki video penceresi</h3>
         <div class="set-grid">
           <label>Saydamlık</label><input type="range" id="pipOpacity" min="30" max="100" value="100">
           <label>Hızlı konum</label>
@@ -409,7 +428,7 @@
 <!-- EKRAN İÇİNDE EKRAN: KAYNAK SEÇ -->
 <div id="pipModal" class="modal hidden">
   <div class="modal-card">
-    <h2>🎬 Ekran içinde ekran</h2>
+    <h2>🎬 Birlikte İzle</h2>
     <p class="muted small">Video oyunun üstünde küçük bir pencerede oynar. Mouse o pencereye takılmaz, tıklanmaz; oyun hep önde kalır.
       Aynı ses kanalında ya da aramadaysanız arkadaşınla <b>senkron</b> izlersiniz.</p>
     <h3>YouTube</h3>
@@ -460,12 +479,47 @@
 
 <div id="toast" class="toast hidden"></div>
 
+
+<!-- SES PANOSU -->
+<div id="sbPop" class="sb-pop hidden">
+  <div class="sb-head"><input id="sbSearch" placeholder="Ses ara" spellcheck="false"><button class="btn small" id="sbAdd" title="Kendi sesini ekle (MP3/OGG/WAV, en fazla 6 sn)">＋ Ses ekle</button></div>
+  <div id="sbGrid" class="sb-grid"></div>
+  <div class="sb-foot"><span data-icon="soundboard" class="sb-vi"></span><input type="range" id="sbVol" min="0" max="100" title="Ses panosu ses seviyesi"><span class="muted small">Herkes duyar</span></div>
+  <input type="file" id="sbFile" accept="audio/*" hidden>
+</div>
+
+<!-- AÇILIR MENÜ (mikrofon / kamera / diğer / kişi) -->
+<div id="ddMenu" class="dd-menu hidden"></div>
+
+<!-- VİDEO ARKA PLANI VE FİLTRELER -->
+<div id="fxModal" class="modal hidden">
+  <div class="modal-card fx-card">
+    <div class="fx-headrow"><h2>Video arka planı ve filtreler</h2><button class="set-close" id="fxClose" title="Kapat">✕</button></div>
+    <div class="fx-body">
+      <div class="fx-left">
+        <video id="fxVideo" autoplay playsinline muted></video>
+        <div class="muted small" id="fxNote"></div>
+        <label class="fx-lbl">Kamera</label><select id="fxCam"></select>
+      </div>
+      <div class="fx-right">
+        <h3>ARKA PLAN</h3><div id="fxBgs" class="fx-grid"></div>
+        <button class="btn small hidden" id="fxClearCustom">Kendi resmimi kaldır</button>
+        <h3>FİLTRELER</h3><div id="fxFilters" class="fx-grid"></div>
+      </div>
+    </div>
+    <div class="modal-foot"><button class="btn primary" id="fxDone">Tamam</button></div>
+    <input type="file" id="fxBgFile" accept="image/*" hidden>
+  </div>
+</div>
 <script src="lib/peerjs.min.js"></script>
 <script src="lib/firebase.js"></script>
 <script src="app.js"></script>
 <script src="chat.js"></script>
 <script src="emoji.js"></script>
 <script src="ui.js"></script>
+  <script src="sounds.js"></script>
+  <script src="camfx.js"></script>
+  <script src="icons.js"></script>
   <script src="i18n.js"></script>
 </body>
 </html>
