@@ -213,15 +213,13 @@ function channelMenu(cid, ev) {
   const srv = curSrv(); const ch = srv.channels[cid];
   popMenu(ev, [
     ['✏️ Yeniden adlandır', async () => {
-      const n = prompt('Yeni kanal adı:', ch.name); if (!n || !n.trim()) return;
+      const n = await askText('Kanalı yeniden adlandır', ch.name); if (!n || !n.trim()) return;
       await Backend.update(`servers/${st.sid}/channels/${cid}`, { name: (isText(ch) ? n.trim().toLowerCase().replace(/\s+/g, '-') : n.trim()).slice(0, 24) }).catch((e) => toast(e.message));
     }],
     ['📁 Kategoriyi değiştir', () => {
       const cats = Object.entries(srv.categories || {});
-      const names = ['0) Kategori yok', ...cats.map(([, c], i) => `${i + 1}) ${c.name}`)].join('\n');
-      const pick = prompt('Kategori numarası:\n' + names, '0'); if (pick === null) return;
-      const i = parseInt(pick, 10); if (isNaN(i) || i < 0 || i > cats.length) return;
-      Backend.update(`servers/${st.sid}/channels/${cid}`, { cat: i === 0 ? null : cats[i - 1][0] }).catch((e) => toast(e.message));
+      const set = (cat) => Backend.update(`servers/${st.sid}/channels/${cid}`, { cat }).catch((e) => toast(e.message));
+      setTimeout(() => popMenu(ev, [[(ch.cat ? '' : '✔ ') + 'Kategori yok', () => set(null)], ...cats.map(([id, c]) => [(ch.cat === id ? '✔ ' : '') + c.name, () => set(id)])]), 0);
     }],
     ['⬆️ Yukarı taşı', () => moveChannel(cid, -1)],
     ['⬇️ Aşağı taşı', () => moveChannel(cid, 1)],
@@ -240,7 +238,7 @@ function categoryMenu(catId, ev) {
   const srv = curSrv(); const cat = srv.categories[catId];
   popMenu(ev, [
     ['➕ Kanal ekle', () => openChannelModal(catId)],
-    ['✏️ Yeniden adlandır', async () => { const n = prompt('Yeni kategori adı:', cat.name); if (n && n.trim()) await Backend.update(`servers/${st.sid}/categories/${catId}`, { name: n.trim().slice(0, 24) }).catch((e) => toast(e.message)); }],
+    ['✏️ Yeniden adlandır', async () => { const n = await askText('Kategoriyi yeniden adlandır', cat.name); if (n && n.trim()) await Backend.update(`servers/${st.sid}/categories/${catId}`, { name: n.trim().slice(0, 24) }).catch((e) => toast(e.message)); }],
     ['🗑️ Kategoriyi sil (kanallar kalır)', async () => {
       if (!confirm(`“${cat.name}” kategorisi silinsin mi? İçindeki kanallar silinmez, kategorisiz kalır.`)) return;
       const upd = { [`categories/${catId}`]: null };
@@ -265,6 +263,7 @@ function openText(cid) {
   setView('server');
   if (CH.cid !== cid || CH.sid !== sid) {
     closeChannelSubs();
+    CH.readAtOpen = CH.read[chKey(sid, cid)] || 0;
     CH.cid = cid; CH.sid = sid; CH.limit = 100; CH.msgs = {}; CH.reply = null; CH.attach = []; renderAttach(); renderReply();
     $('#msgList').innerHTML = '<div class="muted pad">Yükleniyor…</div>';
     subscribeMessages();
@@ -326,8 +325,10 @@ function renderMessagesNow() {
     e.querySelector('.muted').textContent = 'Bu kanalın başlangıcı burası.';
     list.append(e);
   }
-  let prev = null, prevDay = '';
+  let prev = null, prevDay = '', newDone = false;
+  const meU = st.user.uid;
   for (const [id, m] of entries) {
+    if (!newDone && CH.readAtOpen && m.from !== meU && m.at > CH.readAtOpen) { const ns = document.createElement('div'); ns.className = 'new-sep'; ns.innerHTML = '<span>YENİ</span>'; list.append(ns); newDone = true; prev = null; }
     const day = new Date(m.at).toDateString();
     if (day !== prevDay) { const d = document.createElement('div'); d.className = 'day-sep'; d.textContent = fmtDay(m.at); list.append(d); prevDay = day; prev = null; }
     const cont = !!(prev && prev.from === m.from && m.at - prev.at < 7 * 60 * 1000 && !m.reply);
@@ -413,6 +414,7 @@ function messageEl(id, m, o) {
       b.onclick = () => toggleReaction(id, emo);
       r.append(b);
     }
+    if (o.where === 'chan') { const add = document.createElement('button'); add.className = 'react-add'; add.textContent = '＋'; add.title = 'Tepki ekle'; add.dataset.emojiAnchor = '1'; add.onclick = (e) => { e.stopPropagation(); reactionPicker(id, e); }; r.append(add); }
     body.append(r);
   }
   // dizi bağlantısı
@@ -456,9 +458,9 @@ async function toggleReaction(id, emo) {
   await Backend.set(`${chanPath(CH.sid, CH.cid)}/messages/${id}/reactions/${emo}/${me}`, on ? true : null).catch((e) => toast('Tepki eklenemedi: ' + e.message));
 }
 function reactionPicker(id, ev) {
-  popMenu(ev, QUICK_EMOJI.map((e) => [e, () => toggleReaction(id, e)]));
-  const menu = $('#userMenu'); menu.classList.add('emoji-row');
-  setTimeout(() => menu.classList.remove('emoji-row'), 0);
+  const a = (ev && (ev.currentTarget || ev.target)) || $('#msgInput');
+  a.dataset.emojiAnchor = '1';
+  openEmojiPicker(a, (e) => toggleReaction(id, e));
 }
 function startReply(id, m, where) {
   if (where === 'thread') { $('#threadInput').focus(); return; }
@@ -768,10 +770,8 @@ function bindChatUI() {
   $('#chatFile').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
   $('#replyCancel').onclick = () => { CH.reply = null; renderReply(); };
   // emoji seçici
-  const pick = $('#emojiPick');
-  for (const em of EMOJI_ALL) { const b = document.createElement('button'); b.textContent = em; b.onclick = () => { const p = ta.selectionStart || ta.value.length; ta.value = ta.value.slice(0, p) + em + ta.value.slice(p); pick.classList.add('hidden'); ta.focus(); }; pick.append(b); }
-  $('#emojiBtn').onclick = (e) => { e.stopPropagation(); pick.classList.toggle('hidden'); };
-  document.addEventListener('click', (e) => { if (!e.target.closest('#emojiPick') && !e.target.closest('#emojiBtn')) pick.classList.add('hidden'); });
+  const eb = $('#emojiBtn'); eb.dataset.emojiAnchor = '1';
+  eb.onclick = (e) => { e.stopPropagation(); if (!$('#emojiPop').classList.contains('hidden')) return closeEmojiPicker(); openEmojiPicker(eb, (em) => { const p = ta.selectionStart || ta.value.length; ta.value = ta.value.slice(0, p) + em + ta.value.slice(p); ta.focus(); }); };
   // dizi yanıtı
   const tta = $('#threadInput');
   tta.oninput = () => autosize(tta);
@@ -782,7 +782,7 @@ function bindChatUI() {
   $('#searchInput').onkeydown = (e) => { if (e.key === 'Enter') runSearch($('#searchInput').value); if (e.key === 'Escape') { $('#searchInput').value = ''; closeSide(); } };
   $('#sideClose').onclick = closeSide;
   $('#lightbox').onclick = () => $('#lightbox').classList.add('hidden');
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#lightbox').classList.add('hidden'); pick.classList.add('hidden'); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#lightbox').classList.add('hidden'); } });
   // kanal penceresi
   $('#channelCreate').onclick = chatAddChannel;
   $('#newChannelName').onkeydown = (e) => { if (e.key === 'Enter') chatAddChannel(); };

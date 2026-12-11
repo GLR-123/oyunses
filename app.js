@@ -81,7 +81,7 @@ const st = {
   view: 'server', users: {}, status: {}, watchers: {},
   friends: {}, dmIndex: {}, dmWith: null, dmUnsub: null, friendTab: 'online',
   update: { state: 'idle' }, updSnoozeUntil: 0,
-  pins: {}, mode: 'online', call: null, incoming: null, typingOther: 0,
+  pins: {}, blocked: {}, dmRead: {}, dmFilter: '', mode: 'online', call: null, incoming: null, typingOther: 0,
 };
 
 // ---------- yardımcılar ----------
@@ -297,6 +297,7 @@ function onSpeaking(id, sp) {
   const uid = uidOf(id);
   if (uid) document.querySelectorAll(`.chan-user[data-uid="${CSS.escape(uid)}"]`).forEach((el) => el.classList.toggle('speaking', sp));
   renderOverlayNames();
+  uiSpeaking(id, sp);
 }
 
 // ---------- giriş ----------
@@ -373,6 +374,7 @@ async function ensureAccount() {
     }
   }
   st.username = prof.username || '';
+  if (!prof.since) Backend.set(`users/${st.user.uid}/since`, Date.now()).catch(() => {});
   if (st.username && Backend.hasPassword()) {
     localStorage.setItem('oyunses-last-user', st.username);
     localStorage.setItem(cacheKey, st.username);
@@ -833,6 +835,7 @@ function renderAll() {
   $('#emptyText').textContent = isDm ? (st.call && st.call.connectedAt ? `${uname(st.voice.other)} ile konuşuyorsun.` : `${uname(st.voice.other)} aranıyor…`) : st.voice ? 'Sesli sohbettesin.' : 'Soldan bir ses kanalına tıkla, sese gir.';
   $('#meStatus').textContent = st.deaf ? 'Ses kapalı' : st.muted ? 'Mikrofon kapalı' : st.voice ? (isDm ? 'Aramada' : 'Seste') : ({ dnd: 'Rahatsız etmeyin', invisible: 'Görünmez' }[st.mode] || 'Çevrimiçi');
   renderChannels(); renderTiles(); renderOverlay(); updateButtons();
+  uiRenderVoice(); uiRenderCallBanner();
 }
 
 // ---------- bağlantılar ----------
@@ -880,7 +883,7 @@ function onData(m, d) {
       renderAll(); break;
     }
     case 'state':
-      m.muted = !!d.muted; m.deaf = !!d.deaf; renderChannels(); renderOverlayNames(); break;
+      m.muted = !!d.muted; m.deaf = !!d.deaf; renderChannels(); renderOverlayNames(); uiRenderVoice(); break;
     case 'stream-end': {
       const c = m.calls[d.kind]; if (c) { try { c.close(); } catch {} }
       delete m.calls[d.kind]; delete m.streams[d.kind];
@@ -1088,9 +1091,8 @@ function resolveStream(src) {
 function renderTiles() {
   const items = [];
   if (st.screen) items.push({ owner: 'me', kind: 'screen', stream: st.screen, label: 'Sen — Ekran' });
-  if (st.cam) items.push({ owner: 'me', kind: 'camera', stream: st.cam, label: 'Sen — Kamera' });
   for (const m of readyMembers()) {
-    for (const k of ['screen', 'camera']) {
+    for (const k of ['screen']) {
       if (m.streams[k]) items.push({ owner: m.id, kind: k, stream: m.streams[k], label: `${m.name} — ${k === 'screen' ? 'Ekran' : 'Kamera'}`, m });
     }
   }
@@ -1126,7 +1128,8 @@ function renderTiles() {
     const b = el.querySelector('[data-a=ov]'); b.classList.toggle('on', !!ovOn); b.textContent = ovOn ? 'EiE\'den kaldır' : '🎬 EiE\'de izle';
   }
   for (const c of [...box.children]) if (!keep.has(c.dataset.key)) { const v = c.querySelector('video'); if (v) v.srcObject = null; c.remove(); }
-  $('#emptyStage').classList.toggle('hidden', items.length > 0);
+  $('#emptyStage').classList.toggle('hidden', items.length > 0 || !!st.voice);
+  $('#tiles').classList.toggle('hidden', !items.length);
 }
 
 // ---------- overlay (köşe penceresi) ----------
@@ -1550,6 +1553,8 @@ function buildHotkeyGrid() {
 function updateButtons() {
   $('#muteBtn').classList.toggle('off', st.muted || st.deaf);
   $('#deafBtn').classList.toggle('off', st.deaf);
+  $('#ctlMic').classList.toggle('off', st.muted || st.deaf);
+  $('#ctlDeaf').classList.toggle('off', st.deaf);
   $('#camBtn').classList.toggle('on', !!st.cam);
   $('#screenBtn').classList.toggle('on', !!st.screen);
   $('#movieBtn').classList.toggle('on', !!st.pip.src);
@@ -1729,6 +1734,7 @@ function setView(v) {
   $('#homeBtn').classList.toggle('sel', v !== 'server');
   if (v === 'home' && !st.dmWith) showFriends();
   renderServers();
+  if (typeof uiSyncCallModal === 'function') uiSyncCallModal();
 }
 
 // ---------- kullanıcı bilgisi ve çevrimiçi durumu ----------
@@ -1751,7 +1757,7 @@ function modeOf(uid) {
 let socialTimer = null;
 function scheduleSocialRender() {
   clearTimeout(socialTimer);
-  socialTimer = setTimeout(() => { renderMemberPanel(); renderDmList(); if (st.view === 'home' && !st.dmWith) renderFriends(); if (st.dmWith) renderDmHeader(); }, 60);
+  socialTimer = setTimeout(() => { renderMemberPanel(); renderDmList(); if (st.view === 'home' && !st.dmWith) renderFriends(); if (st.dmWith) { renderDmHeader(); uiRenderDmInfo(); uiRenderProfile(); } }, 60);
 }
 function avatarWithDot(uid) {
   const w = document.createElement('div'); w.className = 'av-wrap';
@@ -1776,6 +1782,9 @@ function startSocial() {
   Backend.on('prefs/' + me, (v) => {
     v = v || {};
     st.pins = v.pins || {};
+    st.blocked = v.blocked || {};
+    st.dmRead = v.read || {};
+    if (st.dmWith && typeof uiRenderDmInfo === 'function') { uiRenderDmInfo(); if (st.lastDmMsgs) renderDm(st.lastDmMsgs); }
     if (v.mode && v.mode !== st.mode) { st.mode = v.mode; Backend.update('status/' + me, { mode: st.mode }).catch(() => {}); renderMe(); }
     renderDmList();
   });
@@ -1785,6 +1794,7 @@ function startSocial() {
     const prevF = st.friends;
     st.friends = v || {};
     if (!firstF) for (const [uid, x] of Object.entries(st.friends)) {
+      if (x === 'in' && isBlocked(uid)) { removeFriend(uid); continue; }
       if (x === 'in' && prevF[uid] !== 'in') notifyUser({ title: 'Yeni arkadaşlık isteği', body: `${uname(uid) === '…' ? 'Biri' : uname(uid)} seni arkadaş olarak eklemek istiyor`, action: { type: 'friends' } });
       if (x === 'friend' && prevF[uid] === 'out') notifyUser({ title: 'Arkadaşlık kabul edildi', body: `${uname(uid)} artık arkadaşın 🎉`, action: { type: 'dm', uid } });
     }
@@ -1800,7 +1810,7 @@ function startSocial() {
     for (const [uid, e] of Object.entries(st.dmIndex)) {
       watchUser(uid);
       const old = prev[uid];
-      const isNew = !first && e && e.unread && e.from !== me && (!old || (e.at || 0) > (old.at || 0));
+      const isNew = !first && e && e.unread && e.from !== me && (!old || (e.at || 0) > (old.at || 0)) && !isBlocked(uid);
       if (isNew) {
         const viewing = st.view === 'home' && st.dmWith === uid && document.hasFocus();
         if (viewing) Backend.update(`dmIndex/${me}/${uid}`, { unread: false }).catch(() => {});
@@ -1811,7 +1821,7 @@ function startSocial() {
       }
     }
     if (first) {
-      const n = Object.values(st.dmIndex).filter((e) => e && e.unread && e.from !== me).length;
+      const n = Object.entries(st.dmIndex).filter(([u, e]) => e && e.unread && e.from !== me && !isBlocked(u)).length;
       if (n) setTimeout(() => notifyUser({ title: 'OyunSes', body: `Sen yokken ${n} kişiden okunmamış mesajın var`, action: { type: 'home' } }), 1500);
     }
     first = false;
@@ -1907,6 +1917,7 @@ async function startCall(uid, video) {
     const path = `ring/${uid}/${me}`;
     await Backend.set(path, { type: video ? 'video' : 'voice', name: myName(), photo: st.user.photo || '', at: Date.now() });
     Backend.removeOnDisconnect(path).catch(() => {});
+    pushDm(uid, `📞 ${video ? 'görüntülü ' : ''}bir arama başlattı`, 'call-start').catch(() => {});
     st.call.ringUnsub = Backend.on(path, (v) => {
       const c = st.call; if (!c || c.other !== uid) return;
       if (v && v.state === 'declined') endCall('declined');
@@ -1952,6 +1963,7 @@ function onRing(v) {
   for (const [from, r] of Object.entries(v)) {
     if (!r || r.state || Date.now() - (r.at || 0) > 40000) continue;
     if (st.call && st.call.other === from) continue;
+    if (isBlocked(from)) { Backend.update(`ring/${st.user.uid}/${from}`, { state: 'declined' }).catch(() => {}); continue; }
     watchUser(from);
     showIncoming(from, r); break;
   }
@@ -1964,11 +1976,12 @@ function showIncoming(from, r) {
   $('#callHint').textContent = `Oyundaysan ${prettyAccel(S.hotkeys.answer)} ile kabul edebilirsin.`;
   $('#callModal').classList.remove('hidden');
   startRing('in');
+  if (typeof uiRenderCallBanner === 'function') { uiRenderCallBanner(); if (st.lastDmMsgs && st.dmWith === from) renderDm(st.lastDmMsgs); }
   const t = `📞 ${r.name || uname(from)} ${r.type === 'video' ? 'görüntülü ' : ''}arıyor`;
   ovNote(t + ` — kabul: ${prettyAccel(S.hotkeys.answer)}`);
   if (S.notifyOn && st.mode !== 'dnd') window.native.notify({ title: t, body: 'Kabul etmek için tıkla', action: { type: 'call' }, silent: true });
 }
-function hideIncoming() { st.incoming = null; stopRing(); $('#callModal').classList.add('hidden'); }
+function hideIncoming() { st.incoming = null; stopRing(); $('#callModal').classList.add('hidden'); if (typeof uiRenderCallBanner === 'function') { uiRenderCallBanner(); if (st.lastDmMsgs) renderDm(st.lastDmMsgs); } }
 async function acceptIncoming(withVideo) {
   if (!st.incoming) return;
   const { from, r } = st.incoming; hideIncoming();
@@ -2050,6 +2063,7 @@ function showUserMenu(uid, ev) {
     else if (f === 'out') add('⏳ İsteği geri çek', () => removeFriend(uid));
     else if (f === 'in') add('✔ Arkadaşlık isteğini kabul et', () => acceptFriend(uid));
     else add('✖ Arkadaşlıktan çıkar', () => { if (confirm(uname(uid) + ' arkadaşlıktan çıkarılsın mı?')) removeFriend(uid); }, 'danger-text');
+    add(isBlocked(uid) ? '🔓 Engeli kaldır' : '⛔ Engelle', () => (isBlocked(uid) ? unblockUser(uid) : blockUser(uid)), 'danger-text');
   }
   menu.classList.remove('hidden');
   const r = menu.getBoundingClientRect();
@@ -2082,6 +2096,7 @@ async function removeFriend(uid) {
 function showFriends() {
   setViewHomeOnly();
   st.dmWith = null;
+  if (typeof uiSyncCallModal === 'function') uiSyncCallModal();
   if (st.dmUnsub) { st.dmUnsub(); st.dmUnsub = null; }
   $('#friendsItem').classList.add('sel');
   $('#friendTabs').classList.remove('hidden');
@@ -2133,6 +2148,7 @@ function renderDmList() {
   const me = st.user.uid;
   const ids = new Set([...Object.keys(st.dmIndex).filter((u) => st.dmIndex[u]), ...Object.keys(st.friends).filter((u) => st.friends[u] === 'friend'), ...Object.keys(st.pins)]);
   ids.delete(me);
+  for (const u of [...ids]) if ((isBlocked(u) && !st.pins[u] && u !== st.dmWith) || !dmFindMatch(u)) ids.delete(u);
   const at = (u) => (st.dmIndex[u] && st.dmIndex[u].at) || 0;
   const list = [...ids].sort((a, b) => at(b) - at(a) || uname(a).localeCompare(uname(b), 'tr'));
   const pinned = list.filter((u) => st.pins[u]), rest = list.filter((u) => !st.pins[u]);
@@ -2171,6 +2187,8 @@ function openDm(uid) {
   setViewHomeOnly();
   watchUser(uid);
   st.dmWith = uid;
+  st.lastDmMsgs = null;
+  uiOnDmOpen(uid);
   $('#friendsItem').classList.remove('sel');
   $('#friendTabs').classList.add('hidden');
   $('#dmActions').classList.remove('hidden');
@@ -2199,33 +2217,70 @@ function linkify(el, text) {
   if (last < text.length) el.append(document.createTextNode(text.slice(last)));
 }
 
+function dmMsgEl(id, m, cont) {
+  const me = st.user.uid;
+  const row = document.createElement('div'); row.className = 'msg' + (cont ? ' cont' : '');
+  const av = document.createElement('div'); av.className = 'avatar'; fillAvatar(av, uname(m.from), uphoto(m.from));
+  const body = document.createElement('div'); body.style.minWidth = '0'; body.style.flex = '1';
+  if (!cont) {
+    const h = document.createElement('div'); h.className = 'head'; h.textContent = uname(m.from);
+    const t = document.createElement('span'); t.className = 'time';
+    t.textContent = new Date(m.at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    h.append(t); body.append(h);
+  }
+  const tx = document.createElement('div'); tx.className = 'text'; linkify(tx, m.text);
+  body.append(tx); row.append(av, body);
+  if (m.from === me) {
+    const del = document.createElement('button'); del.className = 'del'; del.textContent = '🗑'; del.title = 'Mesajı sil';
+    del.onclick = () => Backend.remove(`dms/${dmId(me, st.dmWith)}/messages/${id}`).catch((e) => toast('Silinemedi: ' + e.message));
+    row.append(del);
+  }
+  return row;
+}
+function callRowEl(id, m) {
+  const me = st.user.uid;
+  const row = document.createElement('div'); row.className = 'msg callrow';
+  const ic = document.createElement('span'); ic.className = 'cr-ic'; ic.textContent = '📞';
+  const tx = document.createElement('span');
+  const t = new Date(m.at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  if (m.kind === 'call-start') {
+    const who = document.createElement('b'); who.textContent = m.from === me ? 'Sen' : uname(m.from);
+    tx.append(who, document.createTextNode(' ' + m.text.replace(/^📞\s*/, '')));
+    const ringing = m.from !== me && st.incoming && st.incoming.from === m.from && Date.now() - m.at < 40000;
+    const live = st.call && st.call.other === (m.from === me ? st.dmWith : m.from) && Date.now() - m.at < 6 * 3600e3;
+    if (ringing || live) {
+      const a = document.createElement('a'); a.className = 'join'; a.textContent = ringing ? 'Aramaya katıl' : 'Aramaya git';
+      a.onclick = () => (ringing ? acceptIncoming(false) : setView('call'));
+      tx.append(document.createTextNode(' — '), a);
+    }
+  } else {
+    const missed = /Cevapsız/.test(m.text) && m.from !== me;
+    tx.textContent = missed ? `${uname(m.from)} seni aradı ama cevap vermedin.` : m.text.replace(/^📞\s*/, '');
+    if (missed) ic.classList.add('missed');
+  }
+  const tm = document.createElement('span'); tm.className = 'time'; tm.textContent = t;
+  row.append(ic, tx, tm);
+  return row;
+}
+
 function renderDm(msgs) {
   const log = $('#dmLog');
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   log.innerHTML = '';
-  const list = Object.entries(msgs).filter(([, m]) => m && m.text).sort((a, b) => (a[1].at || 0) - (b[1].at || 0));
+  st.lastDmMsgs = msgs;
+  let list = Object.entries(msgs).filter(([, m]) => m && m.text).sort((a, b) => (a[1].at || 0) - (b[1].at || 0));
+  if (st.dmFilter) list = list.filter(([, m]) => m.text.toLocaleLowerCase('tr-TR').includes(st.dmFilter));
+  if (!list.length && st.dmFilter) { log.innerHTML = '<div class="muted pad">Aramayla eşleşen mesaj yok.</div>'; return; }
   if (!list.length) { log.innerHTML = '<div class="muted pad">Bu sohbetin başlangıcı. İlk mesajı sen gönder 👋</div>'; return; }
-  let prev = null;
+  let prev = null, newDone = false;
   const me = st.user.uid;
+  const blocked = isBlocked(st.dmWith);
   for (const [id, m] of list) {
+    if (!newDone && st.dmReadAtOpen && m.from !== me && m.at > st.dmReadAtOpen && !st.dmFilter) { const ns = document.createElement('div'); ns.className = 'new-sep'; ns.innerHTML = '<span>YENİ</span>'; log.append(ns); newDone = true; prev = null; }
+    if (m.kind === 'call' || m.kind === 'call-start') { log.append(callRowEl(id, m)); prev = m; continue; }
+    if (blocked && m.from !== me) { const b = document.createElement('div'); b.className = 'blocked-msg'; b.textContent = 'Engellediğin kullanıcıdan 1 mesaj — göster'; b.onclick = () => { b.replaceWith(dmMsgEl(id, m, false)); }; log.append(b); prev = null; continue; }
     const cont = prev && prev.from === m.from && m.at - prev.at < 5 * 60 * 1000 && m.kind !== 'call' && prev.kind !== 'call';
-    const row = document.createElement('div'); row.className = 'msg' + (cont ? ' cont' : '') + (m.kind === 'call' ? ' call' : '');
-    const av = document.createElement('div'); av.className = 'avatar'; fillAvatar(av, uname(m.from), uphoto(m.from));
-    const body = document.createElement('div'); body.style.minWidth = '0'; body.style.flex = '1';
-    if (!cont) {
-      const h = document.createElement('div'); h.className = 'head'; h.textContent = uname(m.from);
-      const t = document.createElement('span'); t.className = 'time';
-      t.textContent = new Date(m.at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-      h.append(t); body.append(h);
-    }
-    const tx = document.createElement('div'); tx.className = 'text'; linkify(tx, m.text);
-    body.append(tx); row.append(av, body);
-    if (m.from === me) {
-      const del = document.createElement('button'); del.className = 'del'; del.textContent = '🗑'; del.title = 'Mesajı sil';
-      del.onclick = () => Backend.remove(`dms/${dmId(me, st.dmWith)}/messages/${id}`).catch((e) => toast('Silinemedi: ' + e.message));
-      row.append(del);
-    }
-    log.append(row);
+    log.append(dmMsgEl(id, m, cont));
     prev = m;
   }
   if (atBottom || !renderDm.done) log.scrollTop = log.scrollHeight;
@@ -2436,6 +2491,8 @@ window.addEventListener('unhandledrejection', (e) => { const m = (e.reason && e.
   window.native.onUpdateStatus(onUpdateStatus);
   window.native.updateState().then(onUpdateStatus).catch(() => {});
 
+  // diğer betikler (chat.js, emoji.js, ui.js, i18n.js) yüklenmeden oturum açılmasın
+  if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
   if (localStorage.getItem('oyunses-mock')) { // yalnızca geliştirici testi
     await loadScript('test/mock-backend.js');
     Backend = window.makeMockBackend();

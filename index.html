@@ -68,7 +68,7 @@
 
   <aside class="sidebar">
     <div id="homeSide" class="home-side hidden">
-      <div class="server-head"><div class="server-name">Ana sayfa</div></div>
+      <div class="server-head"><input id="dmFind" class="find-input" placeholder="Sohbet bul ya da başlat" spellcheck="false"></div>
       <div class="channels">
         <div class="side-item" id="friendsItem">👥 Arkadaşlar <span id="reqBadge" class="count hidden"></span></div>
         <div class="channel-title"><span>ÖZEL MESAJLAR</span></div>
@@ -93,8 +93,11 @@
     </div>
 
     <div id="voiceBar" class="voice-bar hidden">
-      <div><div class="vb-title">Ses bağlı</div><div class="vb-sub" id="vbChannel"></div></div>
-      <button id="vbLeave" class="icon-btn" title="Bağlantıyı kes">📞</button>
+      <div class="vb-left">
+        <div class="vb-title"><span id="vbSignal" class="signal" title="Bağlantı kalitesi ölçülüyor…"><i></i><i></i><i></i></span><span>Ses Bağlantısı</span></div>
+        <div class="vb-sub" id="vbChannel"></div>
+      </div>
+      <button id="vbLeave" class="icon-btn vb-leave" title="Bağlantıyı kes">✆</button>
     </div>
 
     <div class="user-panel">
@@ -132,6 +135,7 @@
         <div class="muted small" id="emptySub">Kanaldayken oyuna dönebilirsin; kısayollarla mikrofonunu açıp kapatırsın.</div>
       </div>
       <div id="tiles" class="tiles"></div>
+      <div id="people" class="people hidden"></div>
     </div>
 
     <section id="textView" class="text-view hidden">
@@ -171,6 +175,8 @@
     <div id="pipAsk" class="pip-ask hidden"><span id="pipAskText"></span> <button class="btn small primary" id="pipAskBtn">Dosyayı seç</button> <button class="btn small" id="pipAskNo">Boş ver</button></div>
 
     <div class="controls" id="controls">
+      <button id="ctlMic" class="ctrl voice-only" title="Mikrofon aç / kapa">🎤<span>Mikrofon</span></button>
+      <button id="ctlDeaf" class="ctrl voice-only" title="Sesi kapat / aç">🎧<span>Ses</span></button>
       <button id="camBtn" class="ctrl voice-only" title="Kamera">📷<span>Kamera</span></button>
       <button id="screenBtn" class="ctrl voice-only" title="Ekran paylaş">🖥️<span>Ekran</span></button>
       <button id="movieBtn" class="ctrl" title="Ekran içinde ekran: oyun oynarken köşede video/film izle">🎬<span>EiE</span></button>
@@ -203,6 +209,8 @@
         <button class="icon-btn" id="dmCallBtn" title="Sesli ara">📞</button>
         <button class="icon-btn" id="dmVideoBtn" title="Görüntülü ara">🎥</button>
         <button class="icon-btn" id="dmPinBtn" title="Sohbeti sabitle">📌</button>
+        <button class="icon-btn" id="dmProfileBtn" title="Kullanıcı profilini göster / gizle">👤</button>
+        <input id="dmSearch" class="search-input" placeholder="Bu sohbette ara" spellcheck="false">
       </div>
       <div class="tabs" id="friendTabs">
         <button data-ft="online" class="tab sel">Çevrimiçi</button>
@@ -219,8 +227,16 @@
       <div id="friendList"></div>
     </div>
     <div id="dmView" class="dm-view hidden">
-      <div id="dmLog" class="dm-log"></div>
-      <div class="dm-input"><input id="dmInput" maxlength="1000" placeholder="Mesaj yaz (Enter)"><div id="typingText" class="typing"></div></div>
+      <div class="dm-main">
+        <div id="dmCallBanner" class="call-banner hidden"></div>
+        <div id="dmInfo" class="dm-info"></div>
+        <div id="dmLog" class="dm-log"></div>
+        <div class="dm-input">
+          <div class="composer"><input id="dmInput" maxlength="1000" placeholder="Mesaj yaz (Enter)"><button class="comp-btn" id="dmEmojiBtn" title="Emoji">😀</button></div>
+          <div id="typingText" class="typing"></div>
+        </div>
+      </div>
+      <aside id="dmProfile" class="dm-profile"></aside>
     </div>
   </section>
 </div>
@@ -305,6 +321,7 @@
           <div class="acc-row"><div><div class="acc-label">KULLANICI ADI</div><div id="accUser">—</div></div><button class="btn" id="accUserBtn">Değiştir</button></div>
           <div class="acc-row"><div><div class="acc-label">BAĞLI GOOGLE HESABI</div><div id="accGmail">—</div></div></div>
           <div class="acc-row"><div><div class="acc-label">ŞİFRE</div><div id="accPassState">—</div></div><button class="btn" id="accPassBtn">Şifreyi değiştir</button></div>
+          <div class="acc-row"><div><div class="acc-label">DİL / LANGUAGE</div><div class="muted small">Arayüz dili</div></div><select id="langSelect"><option value="tr">Türkçe</option><option value="en">English</option></select></div>
         </div>
         <div id="accForm" class="acc-form hidden">
           <div id="accFormUserWrap"><label>Yeni kullanıcı adı</label><div class="uname-row"><span>@</span><input id="accNewUser" maxlength="20" spellcheck="false"></div><div class="hint-line" id="accUserHint"></div></div>
@@ -431,6 +448,13 @@
   <button class="btn" id="updCancel">Vazgeç</button>
 </div>
 
+<!-- EMOJİ SEÇİCİ -->
+<div id="emojiPop" class="emoji-pop hidden">
+  <div class="ep-top"><input id="epSearch" placeholder="Emoji ara (örn. gül, ateş, kalp)" spellcheck="false"></div>
+  <div class="ep-main"><nav id="epCats" class="ep-cats"></nav><div id="epGrid" class="ep-grid"></div></div>
+  <div class="ep-foot"><span id="epPreview" class="ep-prev"></span><span id="epName" class="muted small"></span></div>
+</div>
+
 <!-- ÜYE MENÜSÜ -->
 <div id="userMenu" class="user-menu hidden"></div>
 
@@ -440,5 +464,8 @@
 <script src="lib/firebase.js"></script>
 <script src="app.js"></script>
 <script src="chat.js"></script>
+<script src="emoji.js"></script>
+<script src="ui.js"></script>
+  <script src="i18n.js"></script>
 </body>
 </html>
