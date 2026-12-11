@@ -496,7 +496,7 @@ body.text-mode #hotkeyHint{display:none}
 .vb-top .vb-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .vb-top .vb-sub:hover{text-decoration:underline;color:var(--text)}
 #vbNoise.on{color:var(--green)}
-.vb-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.vb-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
 .vb-btn{background:#35373c;border:none;border-radius:6px;height:32px;color:#dbdee1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .vb-btn:hover{background:#404249}
 .vb-btn.on{color:var(--green)}
@@ -511,7 +511,11 @@ body.text-mode #hotkeyHint{display:none}
 .cb.caret{min-width:22px;padding:0 4px;margin-left:-4px} .cb.caret .ico{width:14px;height:14px}
 #ctlMic.off{color:var(--red)} #ctlMic.off + .caret{color:var(--red)}
 .cgroup:has(#ctlMic.off){background:rgba(218,55,60,.18)}
-#camBtn.on,#screenBtn.on,#movieBtn.on,#vbCam.on,#vbScreen.on,#vbAct.on{color:var(--green)}
+#camBtn.on,#screenBtn.on,#vbCam.on,#vbScreen.on{color:var(--green)}
+.source.watch{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;background:linear-gradient(135deg,#3b2a6b,#1f3b5c);min-height:120px}
+.source.watch .watch-art{font-size:34px}
+.source.watch .watch-t{font-weight:700;font-size:14px;margin-top:4px}
+.source.watch .watch-s{font-size:11px;color:#c9cdd4;white-space:normal}
 #camBtn:not(.on) .ico .sl{display:none}
 .cb.hang{background:var(--red);color:#fff;min-width:68px;height:52px;border-radius:12px}
 .cb.hang:hover{background:#a12d31}

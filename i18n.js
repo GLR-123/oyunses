@@ -102,6 +102,8 @@ const I18N_EN = {
   'Kanallar': 'Channels', 'Üyeler': 'Members', 'Arama': 'Search', 'Yükleniyor': 'Loading', 'Bu sohbetin başlangıcı. İlk mesajı sen gönder 👋': 'This is the start of your conversation. Say hi 👋',
   'Sesli sohbettesin.': "You're in voice chat.", 'Aramada ': 'In a call', 'Fotoğraf / dosya ekle': 'Add photo / file',
   // 1.9
+  'Ekran paylaş / Birlikte İzle': 'Share screen / Watch Together', 'Birlikte İzle — açık': 'Watch Together — on', 'Film ya da YouTube, oyunun köşesinde küçük pencerede': 'Movie or YouTube in a small window over your game',
+  'Ekranını paylaşmak için önce bir ses kanalına gir ya da arama başlat. Birlikte İzle tek başına da çalışır.': 'Join a voice channel or start a call to share your screen. Watch Together also works on its own.',
   'HAZIR SESLER': 'BUILT-IN SOUNDS',
   'Köşede izle': 'Watch in corner', 'Köşeden kaldır': 'Remove from corner', 'Birlikte İzle — köşedeki video penceresi': 'Watch Together — corner video window', 'Bağlantıyı kes': 'Disconnect',
   'Ses ara': 'Search sounds', '＋ Ses ekle': '＋ Add sound', 'Herkes duyar': 'Everyone hears it', 'Ses panosu': 'Soundboard', 'Ses panosu ses seviyesi': 'Soundboard volume',

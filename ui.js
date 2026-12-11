@@ -385,7 +385,6 @@ async function switchCamera() {
 (function bindVoiceUi() {
   $('#vbCam').onclick = toggleCam;
   $('#vbScreen').onclick = toggleScreen;
-  $('#vbAct').onclick = openPipModal;
   $('#vbSb').onclick = () => openSoundboard($('#vbSb'));
   $('#sbBtn').onclick = () => openSoundboard($('#sbBtn'));
   $('#vbNoise').onclick = toggleNoise;

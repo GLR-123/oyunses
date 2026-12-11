@@ -981,6 +981,16 @@ function pickSource(list) {
       el.onclick = () => { $('#picker').classList.add('hidden'); resolve(s); };
       box.append(el);
     }
+    // Birlikte İzle: film veya YouTube'u köşedeki küçük pencerede aç (ses kanalındakilerle eşzamanlı)
+    const w = document.createElement('div'); w.className = 'source watch';
+    w.innerHTML = '<div class="watch-art">🎬</div><div class="watch-t"></div><div class="watch-s"></div>';
+    w.querySelector('.watch-t').textContent = st.pip.src ? 'Birlikte İzle — açık' : 'Birlikte İzle';
+    w.querySelector('.watch-s').textContent = 'Film ya da YouTube, oyunun köşesinde küçük pencerede';
+    w.onclick = () => { $('#picker').classList.add('hidden'); resolve(null); openPipModal(); };
+    box.prepend(w);
+    $('#pickNote').classList.toggle('hidden', !!st.voice);
+    $('#pickNote').textContent = 'Ekranını paylaşmak için önce bir ses kanalına gir ya da arama başlat. Birlikte İzle tek başına da çalışır.';
+    document.querySelectorAll('#picker .modal-foot label, #shareQuality').forEach((e) => e.classList.toggle('hidden', !st.voice));
     $('#pickerCancel').onclick = () => { $('#picker').classList.add('hidden'); resolve(null); };
     $('#picker').classList.remove('hidden');
   });
@@ -988,9 +998,8 @@ function pickSource(list) {
 
 async function toggleScreen() {
   if (st.screen) return stopShare('screen');
-  if (!st.voice) return toast('Önce bir ses kanalına gir.');
-  let list;
-  try { list = await window.native.getSources(); } catch { return toast('Ekran listesi alınamadı.'); }
+  let list = [];
+  if (st.voice) { try { list = await window.native.getSources(); } catch { toast('Ekran listesi alınamadı.'); } }
   if (S.shareQuality && SHARE_Q[S.shareQuality]) $('#shareQuality').value = S.shareQuality;
   const src = await pickSource(list);
   if (!src) return;
@@ -1560,10 +1569,10 @@ function updateButtons() {
   $('#ctlDeaf').classList.toggle('off', st.deaf);
   $('#camBtn').classList.toggle('on', !!st.cam);
   $('#screenBtn').classList.toggle('on', !!st.screen);
-  $('#movieBtn').classList.toggle('on', !!st.pip.src);
   $('#overlayBtn').classList.toggle('on', st.ovVisible);
   $('#editOvBtn').classList.toggle('on', st.ovEdit);
-  $('#vbCam').classList.toggle('on', !!st.cam); $('#vbScreen').classList.toggle('on', !!st.screen); $('#vbAct').classList.toggle('on', !!st.pip.src);
+  $('#vbCam').classList.toggle('on', !!st.cam); $('#vbScreen').classList.toggle('on', !!st.screen || !!st.pip.src);
+  $('#screenBtn').classList.toggle('on', !!st.screen || !!st.pip.src); 
   $('#vbNoise').classList.toggle('on', !!S.noiseSup); $('#vbNoise').title = 'Gürültü engelleme: ' + (S.noiseSup ? 'açık' : 'kapalı');
   $('#camBtn').title = st.cam ? 'Kamerayı kapat' : 'Kamerayı aç'; $('#screenBtn').title = st.screen ? 'Paylaşımı durdur' : 'Ekran paylaş';
   $('#screenBtn').querySelector('span').textContent = st.screen ? 'Durdur' : 'Ekran';
@@ -1671,7 +1680,6 @@ function bindUI() {
   $('#settingsClose').onclick = closeSettings;
   $('#camBtn').onclick = toggleCam;
   $('#screenBtn').onclick = toggleScreen;
-  $('#movieBtn').onclick = openPipModal;
   $('#movieFile').onchange = (e) => { const f = e.target.files[0]; if (f) pipOpenFile(f, st.fileForAsk); st.fileForAsk = false; e.target.value = ''; };
   $('#pipFileBtn').onclick = () => { st.fileForAsk = false; $('#movieFile').click(); };
   $('#pipAskBtn').onclick = () => { st.fileForAsk = true; $('#movieFile').click(); };
