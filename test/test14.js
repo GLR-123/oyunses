@@ -20,9 +20,9 @@ async function launch(tag, uid, name) {
   await A.w.click('.chan:not(.text) .chan-row'); await sleep(800); await B.w.click('.chan:not(.text) .chan-row'); await sleep(5000);
   // ses dışında: ekran paylaş düğmesi görünür, sadece Birlikte İzle seçeneği çıkar
   await B.w.click('.chan:not(.text) .chan-row').catch(()=>{});
-  console.log('0) A picker in voice:', await A.w.evaluate(async () => { $('#screenBtn').click(); await new Promise(r=>setTimeout(r,800)); const n = document.querySelectorAll('#sourceList .source').length; const w = !!document.querySelector('#sourceList .source.watch'); const note = $('#pickNote').classList.contains('hidden'); $('#pickerCancel').click(); return n + ' kaynak, watch=' + w + ', note gizli=' + note; }));
+  console.log('0) A picker in voice:', await A.w.evaluate(async () => { $('#screenBtn').click(); await new Promise(r=>setTimeout(r,800)); const n = document.querySelectorAll('#sourceList .source').length; const w = !!document.querySelector('#pickWatch'); const note = $('#pickNote').classList.contains('hidden'); $('#pickerCancel').click(); return n + ' kaynak, watch=' + w + ', note gizli=' + note; }));
   // file
-  await A.w.click('#screenBtn'); await A.w.click('#sourceList .source.watch'); await sleep(200);
+  await A.w.click('#screenBtn'); await A.w.click('#pickWatch'); await sleep(200);
   await A.w.setInputFiles('#movieFile', '/tmp/film.mp4'); await sleep(1500);
   console.log('A pip window:', JSON.stringify(await A.pipInfo()), '| panel:', await A.w.textContent('#pipTitle'));
   console.log('B ask:', await B.w.isVisible('#pipAsk'), await B.w.textContent('#pipAskText'));
@@ -44,7 +44,7 @@ async function launch(tag, uid, name) {
   await A.w.evaluate(() => toggleEdit(false)); await sleep(200);
   console.log('locked focusable:', (await A.pipInfo()).focusable, '| saved bounds:', await A.w.evaluate(() => JSON.stringify(S.pipBounds)));
   // youtube
-  await A.w.click('#screenBtn'); await A.w.click('#sourceList .source.watch'); await A.w.fill('#ytUrl', 'https://youtu.be/dQw4w9WgXcQ?t=42'); await A.w.click('#ytOpen'); await sleep(1200);
+  await A.w.click('#screenBtn'); await A.w.click('#pickWatch'); await A.w.fill('#ytUrl', 'https://youtu.be/dQw4w9WgXcQ?t=42'); await A.w.click('#ytOpen'); await sleep(1200);
   const ysrc = (X) => X.w.evaluate(() => pipEl('yt').src);
   console.log('A yt src:', await ysrc(A));
   console.log('B yt src:', await ysrc(B), '| B chat:', await B.w.evaluate(() => [...document.querySelectorAll('#chatLog div')].slice(-1).map((x) => x.textContent)));

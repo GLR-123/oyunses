@@ -982,12 +982,8 @@ function pickSource(list) {
       box.append(el);
     }
     // Birlikte İzle: film veya YouTube'u köşedeki küçük pencerede aç (ses kanalındakilerle eşzamanlı)
-    const w = document.createElement('div'); w.className = 'source watch';
-    w.innerHTML = '<div class="watch-art">🎬</div><div class="watch-t"></div><div class="watch-s"></div>';
-    w.querySelector('.watch-t').textContent = st.pip.src ? 'Birlikte İzle — açık' : 'Birlikte İzle';
-    w.querySelector('.watch-s').textContent = 'Film ya da YouTube, oyunun köşesinde küçük pencerede';
-    w.onclick = () => { $('#picker').classList.add('hidden'); resolve(null); openPipModal(); };
-    box.prepend(w);
+    $('#pickWatch').classList.toggle('on', !!st.pip.src);
+    $('#pickWatch').onclick = () => { $('#picker').classList.add('hidden'); resolve(null); openPipModal(); };
     $('#pickNote').classList.toggle('hidden', !!st.voice);
     $('#pickNote').textContent = 'Ekranını paylaşmak için önce bir ses kanalına gir ya da arama başlat. Birlikte İzle tek başına da çalışır.';
     document.querySelectorAll('#picker .modal-foot label, #shareQuality').forEach((e) => e.classList.toggle('hidden', !st.voice));

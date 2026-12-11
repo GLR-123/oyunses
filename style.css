@@ -512,6 +512,11 @@ body.text-mode #hotkeyHint{display:none}
 #ctlMic.off{color:var(--red)} #ctlMic.off + .caret{color:var(--red)}
 .cgroup:has(#ctlMic.off){background:rgba(218,55,60,.18)}
 #camBtn.on,#screenBtn.on,#vbCam.on,#vbScreen.on{color:var(--green)}
+.pick-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pick-head h2{margin:0 0 12px}
+.pick-watch{background:#383a40;border:none;color:#dbdee1;font-size:12px;padding:5px 10px;border-radius:12px;cursor:pointer;margin-bottom:12px}
+.pick-watch:hover{background:#4e5058;color:#fff}
+.pick-watch.on{background:var(--green);color:#fff}
 .source.watch{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;background:linear-gradient(135deg,#3b2a6b,#1f3b5c);min-height:120px}
 .source.watch .watch-art{font-size:34px}
 .source.watch .watch-t{font-weight:700;font-size:14px;margin-top:4px}
