@@ -339,7 +339,7 @@ body.text-mode #textView{display:flex!important}
 .cm.flash{animation:flash 1.6s}
 @keyframes flash{0%,40%{background:rgba(88,101,242,.35)}100%{background:transparent}}
 .mention{background:rgba(88,101,242,.3);color:#c9cdfb;border-radius:3px;padding:0 2px;font-weight:500}
-.mention.me{background:rgba(240,178,50,.25);color:#f5d08a}
+.mention.self{background:rgba(240,178,50,.25);color:#f5d08a}
 .cm .quote{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin:0 0 2px 0;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .cm .quote b{color:#c4c9ce}
 .cm .quote:before{content:"↱";color:#4e5058}

@@ -349,7 +349,7 @@ function richText(el, text) {
     const tok = m[1];
     if (tok.startsWith('@')) {
       const s = document.createElement('span'); s.textContent = tok;
-      s.className = 'mention' + (tok === '@' + me || tok === '@everyone' || tok === '@here' ? ' me' : '');
+      s.className = 'mention' + (tok === '@' + me || tok === '@everyone' || tok === '@here' ? ' self' : '');
       el.append(s);
     } else if (tok.startsWith('oyunses://')) {
       const [, , , sid, cid, mid] = tok.split('/');

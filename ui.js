@@ -397,3 +397,16 @@ async function switchCamera() {
   $('#chatToggle').onclick = toggleChat;
   $('#stageFull').onclick = () => toggleFullscreen(document.querySelector('.content'));
 })();
+
+// ---------- Esc: en üstteki pencereyi kapat ----------
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  if (!$('#ddMenu').classList.contains('hidden')) return ddClose();
+  if (!$('#sbPop').classList.contains('hidden')) return closeSoundboard();
+  if (!$('#emojiPop').classList.contains('hidden')) return closeEmojiPicker();
+  const open = [...document.querySelectorAll('.modal:not(.hidden)')].filter((m) => !['callModal', 'updatingScreen'].includes(m.id));
+  const m = open[open.length - 1]; if (!m) return;
+  if (m.id === 'fxModal') return closeVideoFx();
+  const btn = [...m.querySelectorAll('button')].find((b) => /Cancel$|Close$|close$|^setClose$/.test(b.id) || /^(İptal|Kapat|Vazgeç|Boş ver|✕)$/.test(b.textContent.trim()));
+  if (btn) btn.click(); else m.classList.add('hidden');
+});
