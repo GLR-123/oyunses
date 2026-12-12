@@ -55,9 +55,12 @@ function chatInit() {
         const viewing = st.view === 'server' && st.sid === m.sid && CH.cid === m.cid && document.hasFocus();
         if (viewing) { Backend.remove(`mentions/${me}/${id}`).catch(() => {}); continue; }
         const where = `#${chanName(m.sid, m.cid)}`;
-        toast(`💬 ${uname(m.from)} seni etiketledi (${where}): ${m.text}`, 6000);
-        ovNote(`💬 ${uname(m.from)} seni etiketledi: ${m.text}`);
-        notifyUser({ title: `${uname(m.from)} seni etiketledi · ${where}`, body: m.text, action: { type: 'msg', sid: m.sid, cid: m.cid, mid: m.mid }, sound: true });
+        if (S.notifyMentions !== false) {
+          const preview = S.showNotificationContent === false ? 'Kanalında yeni bir bildirim var.' : m.text;
+          toast(`💬 ${uname(m.from)} seni etiketledi (${where}): ${preview}`, 6000);
+          ovNote(`💬 ${uname(m.from)} seni etiketledi: ${preview}`);
+        }
+        notifyUser({ category: 'mentions', title: `${uname(m.from)} seni etiketledi · ${where}`, body: m.text, action: { type: 'msg', sid: m.sid, cid: m.cid, mid: m.mid }, sound: true });
       }
     }
     first = false;
@@ -424,6 +427,7 @@ function messageEl(id, m, o) {
   // araç çubuğu
   const tools = document.createElement('div'); tools.className = 'tools';
   const tb = (icon, title, fn) => { const b = document.createElement('button'); b.textContent = icon; b.title = title; b.onclick = (e) => { e.stopPropagation(); fn(e); }; tools.append(b); };
+  if (o.where === 'chan') tb(isMessageBookmarked(CH.sid, CH.cid, id) ? '⭐' : '☆', 'İşaretle / işareti kaldır', () => toggleMessageBookmark(id, m));
   if (o.where === 'chan') tb('😀', 'Tepki ekle', (e) => reactionPicker(id, e));
   tb('↩️', 'Yanıtla', () => startReply(id, m, o.where));
   if (o.where === 'chan') tb('🧵', 'Dizi başlat / aç', () => openThread(id));
@@ -435,9 +439,14 @@ function messageEl(id, m, o) {
   return row;
 }
 
-function attachmentEl(a) {
+function attachmentEl(a, reveal = false) {
   if (a.kind === 'image') {
-    const img = document.createElement('img'); img.className = 'att-img'; img.src = a.data; img.alt = a.name || '';
+    const mode = reveal ? 'show' : (['show', 'blur', 'click'].includes(S.mediaMode) ? S.mediaMode : 'show');
+    if (mode === 'click') {
+      const btn = document.createElement('button'); btn.className = 'att-reveal'; btn.type = 'button'; btn.textContent = 'Görseli görmek için tıkla';
+      btn.onclick = () => btn.replaceWith(attachmentEl(a, true)); return btn;
+    }
+    const img = document.createElement('img'); img.className = 'att-img' + (mode === 'blur' ? ' media-blurred' : ''); img.src = a.data; img.alt = a.name || '';
     img.onclick = () => openLightbox(a.data); return img;
   }
   const f = document.createElement('a'); f.className = 'att-file';

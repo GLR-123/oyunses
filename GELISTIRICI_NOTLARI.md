@@ -40,3 +40,13 @@ Yazılı sunucu kanalları, roller/yetkiler, bas-konuş, soundboard, profil/kapa
 - Ayarlar penceresi görünüm, erişilebilirlik, sistem ve dil/saat sayfalarıyla genişletildi. Bildirim ve sistem başlangıç seçenekleri ayrı sayfalara ayrıldı.
 - Koyu/açık tema, büyük yazı, yüksek karşıtlık ve azaltılmış hareket tercihleri uygulamanın yerel ayarlarında saklanır.
 - Dil seçimi ayrı sayfada durur. 12/24 saat biçimi sunucu sohbeti ve özel mesaj zaman damgalarında kullanılır; saat dilimi işletim sisteminden alınır.
+
+## Gizlilik ve ses ayarları (1.9.5)
+- Hesap e-postası varsayılan olarak maskelenir; kullanıcı ekrandan geçici olarak gösterebilir.
+- Veri dışa aktarma; hesap, arkadaşlık, tercih, özel mesaj ve erişilebilen sunucu yazı kanalı verilerini JSON olarak indirir. Erişim hataları dosyada listelenir.
+- Engellenen hesaplar yeni Gizlilik ve veriler sayfasından görülebilir ve engeli kaldırılabilir.
+- Kanal mesajları yerel İşaretler listesine kaydedilebilir, buradan mesaja gidilebilir ve veri dışa aktarımına eklenir.
+- Masaüstü bildirimleri mesaj, kanal etiketi, arkadaşlık ve arama türlerine göre ayrı yönetilir. Mesaj metni bildirim ve yerel bildirim yüzeylerinde gizlenebilir.
+- Kanal görselleri hemen gösterilebilir, bulanıklaştırılabilir veya tıklamayla açılabilir.
+- Ses giriş profilleri yankı engelleme, gürültü azaltma ve otomatik kazanç değerlerini yönetir; seçili mikrofon/hoparlör ve görüntü tercihleri tek işlemle varsayılana alınabilir.
+- 2FA, telefon doğrulama, yaş/aile kontrolleri, abonelik ve faturalandırma için mevcut kimlik doğrulama/arka uç altyapısı bulunmadığından bu sürümde sahte arayüz eklenmez.

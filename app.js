@@ -58,6 +58,9 @@ const S = Object.assign({
   micId: '', spkId: '', threshold: 10, noiseSup: true, lastServer: '', mirrorCam: true, notifyOn: true, notifySound: true, closeToTray: true,
   ovCorner: 'tr', ovSize: 'm', ovOpacity: 90, ovNames: 'all', hotkeys: {},
   theme: 'dark', textSize: 'normal', highContrast: false, reduceMotion: false, timeFormat: '24',
+  inputProfile: 'isolation', echoCancellation: true, autoGainControl: true, showEmail: false, mediaMode: 'show',
+  showNotificationContent: true, notifyMessages: true, notifyMentions: true, notifyFriends: true, notifyCalls: true, soundEffects: true,
+  bookmarks: [],
 }, safeParse(localStorage.getItem('oyunses')));
 S.hotkeys = { ...DEFAULT_HOTKEYS, ...S.hotkeys };
 function save() { try { localStorage.setItem('oyunses', JSON.stringify(S)); } catch {} }
@@ -201,7 +204,9 @@ function ac() {
   if (actx.state === 'suspended') actx.resume();
   return actx;
 }
-function beep(type) {
+function beep(type, force = false) {
+  if (type === 'join' || type === 'leave') { if (!S.soundEffects) return; }
+  if (type === 'msg' && !S.notifySound && !force) return;
   const seq = { join: [523, 784], leave: [784, 523], on: [660, 880], off: [880, 440], msg: [988, 1319] }[type];
   if (!seq) return;
   const c = ac(); let t = c.currentTime;
@@ -218,7 +223,7 @@ function beep(type) {
 // ---------- cihazlar ----------
 async function getMic() {
   const audio = {
-    echoCancellation: true, noiseSuppression: S.noiseSup, autoGainControl: true,
+    echoCancellation: S.echoCancellation !== false, noiseSuppression: S.noiseSup !== false, autoGainControl: S.autoGainControl !== false,
     ...(S.micId ? { deviceId: { exact: S.micId } } : {}),
   };
   try { return await navigator.mediaDevices.getUserMedia({ audio, video: false }); }
@@ -1596,6 +1601,14 @@ function openSettings(tab) {
   $('#textSize').value = S.textSize === 'large' ? 'large' : 'normal';
   $('#highContrast').checked = !!S.highContrast; $('#reduceMotion').checked = !!S.reduceMotion;
   $('#timeFormat').value = S.timeFormat === '12' ? '12' : '24';
+  $('#mediaMode').value = ['show', 'blur', 'click'].includes(S.mediaMode) ? S.mediaMode : 'show';
+  $('#showNotificationContent').checked = S.showNotificationContent !== false;
+  $('#notifyMessages').checked = S.notifyMessages !== false; $('#notifyMentions').checked = S.notifyMentions !== false;
+  $('#notifyFriends').checked = S.notifyFriends !== false; $('#notifyCalls').checked = S.notifyCalls !== false;
+  $('#soundEffects').checked = S.soundEffects !== false;
+  $('#inputProfile').value = ['isolation', 'studio', 'custom'].includes(S.inputProfile) ? S.inputProfile : 'isolation';
+  $('#echoCancel').checked = S.echoCancellation !== false; $('#autoGain').checked = S.autoGainControl !== false;
+  renderBlockedUsers(); renderSavedMessages();
   window.native.appSettings().then((r) => { $('#optAutoStart').checked = !!r.autoStart; }).catch(() => {});
   $('#ovCorner').value = S.ovCorner; $('#ovSize').value = S.ovSize;
   $('#ovOpacity').value = S.ovOpacity; $('#ovNames').value = S.ovNames;
@@ -1607,6 +1620,118 @@ function openSettings(tab) {
     getMic().then((s) => { if (!st.mic && !$('#settings').classList.contains('hidden')) { st.testMic = s; watchLevel('me', s); } else s.getTracks().forEach((t) => t.stop()); });
   }
 }
+
+function applyInputProfile(profile) {
+  S.inputProfile = ['isolation', 'studio', 'custom'].includes(profile) ? profile : 'isolation';
+  if (S.inputProfile === 'isolation') { S.noiseSup = true; S.echoCancellation = true; S.autoGainControl = true; }
+  if (S.inputProfile === 'studio') { S.noiseSup = false; S.echoCancellation = false; S.autoGainControl = false; }
+  $('#inputProfile').value = S.inputProfile;
+  $('#noiseSup').checked = !!S.noiseSup; $('#echoCancel').checked = S.echoCancellation !== false; $('#autoGain').checked = S.autoGainControl !== false;
+  save(); if (st.mic) switchMic();
+}
+
+async function resetAudioVideoSettings() {
+  if (!confirm('Mikrofon, hoparlör ve ses/görüntü tercihleri varsayılan değerlere dönsün mü?')) return;
+  Object.assign(S, { micId: '', spkId: '', threshold: 10, noiseSup: true, echoCancellation: true, autoGainControl: true, inputProfile: 'isolation', mirrorCam: true });
+  save();
+  $('#threshold').value = S.threshold; $('#thrMark').style.left = S.threshold + '%';
+  $('#mirrorCam').checked = true; $('#inputProfile').value = 'isolation';
+  $('#noiseSup').checked = true; $('#echoCancel').checked = true; $('#autoGain').checked = true;
+  await fillDevices(); $('#micSelect').value = ''; $('#spkSelect').value = '';
+  applySpeaker(); renderTiles(); renderOverlay();
+  if (st.mic) await switchMic();
+  toast('Ses ve görüntü ayarları varsayılana döndürüldü.');
+}
+
+function renderBlockedUsers() {
+  const box = $('#blockedUsers'); if (!box) return;
+  box.innerHTML = '';
+  const ids = Object.keys(st.blocked || {}).filter((uid) => st.blocked[uid]);
+  if (!ids.length) { const empty = document.createElement('div'); empty.className = 'muted small'; empty.textContent = 'Engellenen hesap yok.'; box.append(empty); return; }
+  for (const uid of ids) {
+    watchUser(uid);
+    const row = document.createElement('div'); row.className = 'blocked-user-row';
+    const name = document.createElement('span'); name.textContent = (st.users[uid] && st.users[uid].username ? '@' + st.users[uid].username : uname(uid));
+    const button = document.createElement('button'); button.className = 'btn small'; button.type = 'button'; button.textContent = 'Engeli kaldır'; button.onclick = () => unblockUser(uid);
+    row.append(name, button); box.append(row);
+  }
+}
+
+function isMessageBookmarked(sid, cid, mid) {
+  return (Array.isArray(S.bookmarks) ? S.bookmarks : []).some((item) => item && item.sid === sid && item.cid === cid && item.mid === mid);
+}
+function toggleMessageBookmark(mid, message) {
+  if (!Array.isArray(S.bookmarks)) S.bookmarks = [];
+  const index = S.bookmarks.findIndex((item) => item && item.sid === CH.sid && item.cid === CH.cid && item.mid === mid);
+  if (index >= 0) { S.bookmarks.splice(index, 1); toast('İşaret kaldırıldı.'); }
+  else {
+    S.bookmarks.unshift({ sid: CH.sid, cid: CH.cid, mid, text: String(message.text || '').slice(0, 2000), from: message.from || '', at: message.at || Date.now(), server: (st.servers[CH.sid] && st.servers[CH.sid].name) || '', channel: chanName(CH.sid, CH.cid) || CH.cid });
+    toast('Mesaj İşaretler bölümüne kaydedildi ⭐');
+  }
+  save(); renderSavedMessages(); if (typeof renderMessages === 'function') renderMessages();
+}
+function renderSavedMessages() {
+  const box = $('#savedMessages'); if (!box) return;
+  box.innerHTML = '';
+  const items = Array.isArray(S.bookmarks) ? [...S.bookmarks] : [];
+  if (!items.length) { const empty = document.createElement('div'); empty.className = 'muted pad'; empty.textContent = 'Henüz işaretlenmiş mesaj yok. Kanal mesajındaki ☆ simgesine basarak kaydedebilirsin.'; box.append(empty); return; }
+  items.sort((a, b) => (b.at || 0) - (a.at || 0));
+  for (const item of items) {
+    const row = document.createElement('article'); row.className = 'saved-message';
+    const meta = document.createElement('div'); meta.className = 'muted small'; meta.textContent = `${item.server || 'Sunucu'} · #${item.channel || item.cid || 'kanal'} · ${item.from ? uname(item.from) : ''}`;
+    const text = document.createElement('div'); text.className = 'saved-message-text'; text.textContent = item.text || '(Metinsiz mesaj)';
+    const actions = document.createElement('div'); actions.className = 'row';
+    const jump = document.createElement('button'); jump.className = 'btn small'; jump.type = 'button'; jump.textContent = 'Mesaja git';
+    jump.onclick = () => chatJump(item.sid, item.cid, item.mid);
+    const remove = document.createElement('button'); remove.className = 'btn small'; remove.type = 'button'; remove.textContent = 'İşareti kaldır';
+    remove.onclick = () => { S.bookmarks = S.bookmarks.filter((entry) => entry && !(entry.sid === item.sid && entry.cid === item.cid && entry.mid === item.mid)); save(); renderSavedMessages(); };
+    actions.append(jump, remove); row.append(meta, text, actions); box.append(row);
+  }
+}
+
+async function exportPersonalData() {
+  const button = $('#exportDataBtn'), status = $('#exportStatus'), uid = st.user && st.user.uid;
+  if (!uid || !confirm('Bu dosya özel mesajlarını ve sunucu mesajlarını içerebilir. Yalnızca güvendiğin yerde sakla. Verileri bu bilgisayara indirmek istiyor musun?')) return;
+  button.disabled = true; status.textContent = 'Hesap verileri okunuyor…';
+  const warnings = [];
+  const read = async (path) => { try { return await Backend.get(path); } catch { warnings.push(path); return null; } };
+  try {
+    const [profile, friends, prefs, memberships, dmIndex] = await Promise.all([
+      read(`users/${uid}`), read(`friends/${uid}`), read(`prefs/${uid}`), read(`userServers/${uid}`), read(`dmIndex/${uid}`),
+    ]);
+    const privateMessages = {};
+    for (const other of Object.keys(dmIndex || {})) privateMessages[other] = await read(`dms/${dmId(uid, other)}/messages`);
+    const servers = {};
+    for (const sid of Object.keys(memberships || {})) {
+      const server = st.servers[sid] || await read(`servers/${sid}`);
+      if (!server) continue;
+      const channels = {};
+      for (const [cid, channel] of Object.entries(server.channels || {})) {
+        if (channel && channel.type === 'voice') continue;
+        channels[cid] = { name: channel && channel.name || '', messages: await read(`chan/${sid}/${cid}/messages`), threads: await read(`chan/${sid}/${cid}/threads`) };
+      }
+      servers[sid] = { name: server.name || '', channels };
+    }
+    const exportData = {
+      format: 'oyunses-personal-data-v1', exportedAt: new Date().toISOString(), appVersion: st.version || '',
+      account: { uid, username: st.username || '', email: Backend.googleEmail() || '', profile: profile || null },
+      friendships: friends || {}, privateMessages, serverMemberships: memberships || {}, servers,
+      accountPreferences: prefs || {}, localSettings: {
+        theme: S.theme, textSize: S.textSize, highContrast: S.highContrast, reduceMotion: S.reduceMotion, timeFormat: S.timeFormat,
+        mediaMode: S.mediaMode, notifyOn: S.notifyOn, notifySound: S.notifySound, showNotificationContent: S.showNotificationContent,
+      },
+      savedMessages: Array.isArray(S.bookmarks) ? S.bookmarks : [],
+      incompleteReads: warnings,
+    };
+    const file = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(file), a = document.createElement('a');
+    a.href = url; a.download = `oyunses-veriler-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    status.textContent = warnings.length ? 'Dosya indirildi; bazı verilere erişilemedi. Eksik yollar dosyada listelendi.' : 'Veri dosyası indirildi.';
+  } catch (e) { status.textContent = 'Veriler indirilemedi: ' + (e.message || 'Bağlantını kontrol et.'); }
+  finally { button.disabled = false; }
+}
+
 function closeSettings() {
   $('#settings').classList.add('hidden');
   if (st.testMic) { st.testMic.getTracks().forEach((t) => t.stop()); st.testMic = null; if (!st.mic) unwatch('me'); }
@@ -1667,6 +1792,21 @@ function bindUI() {
     if (typeof renderMessages === 'function') renderMessages();
     if (Array.isArray(st.lastDmMsgs)) renderDm(st.lastDmMsgs);
   };
+  $('#accEmailToggle').onclick = () => { S.showEmail = !S.showEmail; save(); renderAccount(); };
+  $('#exportDataBtn').onclick = exportPersonalData;
+  $('#savedItem').onclick = showSavedMessages;
+  $('#showNotificationContent').onchange = () => { S.showNotificationContent = $('#showNotificationContent').checked; save(); };
+  $('#mediaMode').onchange = () => {
+    S.mediaMode = ['show', 'blur', 'click'].includes($('#mediaMode').value) ? $('#mediaMode').value : 'show'; save();
+    if (typeof renderMessages === 'function') renderMessages();
+    if (Array.isArray(st.lastDmMsgs)) renderDm(st.lastDmMsgs);
+  };
+  for (const id of ['notifyMessages', 'notifyMentions', 'notifyFriends', 'notifyCalls', 'soundEffects']) {
+    $('#' + id).onchange = () => { S[id] = $('#' + id).checked; save(); };
+  }
+  $('#previewSoundBtn').onclick = $('#previewNotifySound').onclick = () => beep('msg', true);
+  $('#inputProfile').onchange = () => applyInputProfile($('#inputProfile').value);
+  $('#resetAvBtn').onclick = resetAudioVideoSettings;
   $('#updNow').onclick = installUpdate;
   $('#updNow2').onclick = installUpdate;
   $('#updCancel').onclick = cancelUpdate;
@@ -1734,7 +1874,10 @@ function bindUI() {
   $('#micSelect').onchange = () => { S.micId = $('#micSelect').value; save(); switchMic(); };
   $('#spkSelect').onchange = () => { S.spkId = $('#spkSelect').value; save(); applySpeaker(); };
   $('#threshold').oninput = () => { S.threshold = +$('#threshold').value; $('#thrMark').style.left = S.threshold + '%'; save(); };
-  $('#noiseSup').onchange = () => { S.noiseSup = $('#noiseSup').checked; save(); switchMic(); };
+  $('#noiseSup').onchange = $('#echoCancel').onchange = $('#autoGain').onchange = () => {
+    S.noiseSup = $('#noiseSup').checked; S.echoCancellation = $('#echoCancel').checked; S.autoGainControl = $('#autoGain').checked;
+    S.inputProfile = 'custom'; $('#inputProfile').value = 'custom'; save(); if (st.mic) switchMic();
+  };
   for (const id of ['ovCorner', 'ovSize', 'ovOpacity', 'ovNames']) {
     $('#' + id).oninput = $('#' + id).onchange = () => {
       const el = $('#' + id); S[id] = el.type === 'range' ? +el.value : el.value; save(); applyOverlaySettings();
@@ -1773,7 +1916,7 @@ function setView(v) {
 // ---------- kullanıcı bilgisi ve çevrimiçi durumu ----------
 function watchUser(uid) {
   if (!uid || st.watchers[uid]) return;
-  const a = Backend.on('users/' + uid, (u) => { st.users[uid] = u || {}; scheduleSocialRender(); });
+  const a = Backend.on('users/' + uid, (u) => { st.users[uid] = u || {}; scheduleSocialRender(); if (!$('#settings').classList.contains('hidden')) renderBlockedUsers(); });
   const b = Backend.on('status/' + uid, (x) => { st.status[uid] = x || {}; scheduleSocialRender(); });
   st.watchers[uid] = () => { a(); b(); };
 }
@@ -1817,6 +1960,7 @@ function startSocial() {
     st.pins = v.pins || {};
     st.blocked = v.blocked || {};
     st.dmRead = v.read || {};
+    if (!$('#settings').classList.contains('hidden')) renderBlockedUsers();
     if (st.dmWith && typeof uiRenderDmInfo === 'function') { uiRenderDmInfo(); if (st.lastDmMsgs) renderDm(st.lastDmMsgs); }
     if (v.mode && v.mode !== st.mode) { st.mode = v.mode; Backend.update('status/' + me, { mode: st.mode }).catch(() => {}); renderMe(); }
     renderDmList();
@@ -1828,8 +1972,8 @@ function startSocial() {
     st.friends = v || {};
     if (!firstF) for (const [uid, x] of Object.entries(st.friends)) {
       if (x === 'in' && isBlocked(uid)) { removeFriend(uid); continue; }
-      if (x === 'in' && prevF[uid] !== 'in') notifyUser({ title: 'Yeni arkadaşlık isteği', body: `${uname(uid) === '…' ? 'Biri' : uname(uid)} seni arkadaş olarak eklemek istiyor`, action: { type: 'friends' } });
-      if (x === 'friend' && prevF[uid] === 'out') notifyUser({ title: 'Arkadaşlık kabul edildi', body: `${uname(uid)} artık arkadaşın 🎉`, action: { type: 'dm', uid } });
+      if (x === 'in' && prevF[uid] !== 'in') notifyUser({ category: 'friends', title: 'Yeni arkadaşlık isteği', body: `${uname(uid) === '…' ? 'Biri' : uname(uid)} seni arkadaş olarak eklemek istiyor`, action: { type: 'friends' } });
+      if (x === 'friend' && prevF[uid] === 'out') notifyUser({ category: 'friends', title: 'Arkadaşlık kabul edildi', body: `${uname(uid)} artık arkadaşın 🎉`, action: { type: 'dm', uid } });
     }
     firstF = false;
     for (const uid of Object.keys(st.friends)) watchUser(uid);
@@ -1848,14 +1992,17 @@ function startSocial() {
         const viewing = st.view === 'home' && st.dmWith === uid && document.hasFocus();
         if (viewing) Backend.update(`dmIndex/${me}/${uid}`, { unread: false }).catch(() => {});
         else {
-          toast(`💬 ${uname(uid)}: ${e.last}`, 5000); ovNote(`💬 ${uname(uid)}: ${e.last}`);
-          notifyUser({ title: uname(uid), body: e.last, action: { type: 'dm', uid }, sound: true });
+          if (S.notifyMessages !== false) {
+            const preview = S.showNotificationContent === false ? 'Yeni bir mesajın var.' : e.last;
+            toast(`💬 ${uname(uid)}: ${preview}`, 5000); ovNote(`💬 ${uname(uid)}: ${preview}`);
+          }
+          notifyUser({ category: 'messages', title: uname(uid), body: e.last, action: { type: 'dm', uid }, sound: true });
         }
       }
     }
     if (first) {
       const n = Object.entries(st.dmIndex).filter(([u, e]) => e && e.unread && e.from !== me && !isBlocked(u)).length;
-      if (n) setTimeout(() => notifyUser({ title: 'OyunSes', body: `Sen yokken ${n} kişiden okunmamış mesajın var`, action: { type: 'home' } }), 1500);
+      if (n && S.notifyMessages !== false) setTimeout(() => notifyUser({ category: 'messages', title: 'OyunSes', body: `Sen yokken ${n} kişiden okunmamış mesajın var`, action: { type: 'home' } }), 1500);
     }
     first = false;
     updateHomeBadge(); renderDmList();
@@ -1880,9 +2027,13 @@ function updateHomeBadge() {
 // ---------- bildirimler ----------
 async function notifyUser(n) {
   if (!S.notifyOn || st.mode === 'dnd') return;
+  const category = n.category || 'messages';
+  const categorySetting = { messages: 'notifyMessages', mentions: 'notifyMentions', friends: 'notifyFriends', calls: 'notifyCalls' }[category];
+  if (categorySetting && S[categorySetting] === false) return;
   let focused = false; try { focused = await window.native.windowFocused(); } catch {}
   if (focused && n.action && n.action.type === 'dm' && st.view === 'home' && st.dmWith === n.action.uid) return;
-  window.native.notify({ title: n.title, body: String(n.body || '').slice(0, 140), action: n.action, silent: true });
+  const privateBody = !S.showNotificationContent && (category === 'messages' || category === 'mentions');
+  window.native.notify({ title: privateBody ? 'OyunSes' : n.title, body: privateBody ? (category === 'mentions' ? 'Kanalında yeni bir bildirim var.' : 'Yeni bir mesajın var.') : String(n.body || '').slice(0, 140), action: n.action, silent: true });
   if (n.sound && S.notifySound) beep('msg');
 }
 function onNotificationClick(a) {
@@ -1990,7 +2141,7 @@ function onRing(v) {
   if (st.incoming && (!v[st.incoming.from] || v[st.incoming.from].state)) {
     const missed = !v[st.incoming.from];
     const from = st.incoming.from; hideIncoming();
-    if (missed) notifyUser({ title: 'Cevapsız arama', body: `${uname(from)} seni aradı`, action: { type: 'dm', uid: from } });
+    if (missed) notifyUser({ category: 'calls', title: 'Cevapsız arama', body: `${uname(from)} seni aradı`, action: { type: 'dm', uid: from } });
   }
   if (st.incoming) return;
   for (const [from, r] of Object.entries(v)) {
@@ -2012,7 +2163,7 @@ function showIncoming(from, r) {
   if (typeof uiRenderCallBanner === 'function') { uiRenderCallBanner(); if (st.lastDmMsgs && st.dmWith === from) renderDm(st.lastDmMsgs); }
   const t = `📞 ${r.name || uname(from)} ${r.type === 'video' ? 'görüntülü ' : ''}arıyor`;
   ovNote(t + ` — kabul: ${prettyAccel(S.hotkeys.answer)}`);
-  if (S.notifyOn && st.mode !== 'dnd') window.native.notify({ title: t, body: 'Kabul etmek için tıkla', action: { type: 'call' }, silent: true });
+  notifyUser({ category: 'calls', title: t, body: 'Kabul etmek için tıkla', action: { type: 'call' } });
 }
 function hideIncoming() { st.incoming = null; stopRing(); $('#callModal').classList.add('hidden'); if (typeof uiRenderCallBanner === 'function') { uiRenderCallBanner(); if (st.lastDmMsgs) renderDm(st.lastDmMsgs); } }
 async function acceptIncoming(withVideo) {
@@ -2132,6 +2283,7 @@ function showFriends() {
   if (typeof uiSyncCallModal === 'function') uiSyncCallModal();
   if (st.dmUnsub) { st.dmUnsub(); st.dmUnsub = null; }
   $('#friendsItem').classList.add('sel');
+  $('#savedItem').classList.remove('sel'); $('#savedView').classList.add('hidden');
   $('#friendTabs').classList.remove('hidden');
   $('#dmActions').classList.add('hidden');
   if (st.typingUnsub) { st.typingUnsub(); st.typingUnsub = null; }
@@ -2141,6 +2293,17 @@ function showFriends() {
   renderFriends(); renderDmList();
 }
 function setViewHomeOnly() { if (st.view !== 'home') setView('home'); }
+function showSavedMessages() {
+  setViewHomeOnly(); st.dmWith = null;
+  if (typeof uiSyncCallModal === 'function') uiSyncCallModal();
+  if (st.dmUnsub) { st.dmUnsub(); st.dmUnsub = null; }
+  if (st.typingUnsub) { st.typingUnsub(); st.typingUnsub = null; }
+  $('#friendsItem').classList.remove('sel'); $('#savedItem').classList.add('sel');
+  $('#friendTabs').classList.add('hidden'); $('#dmActions').classList.add('hidden');
+  $('#homeTitle').textContent = '⭐ İşaretler';
+  $('#friendsView').classList.add('hidden'); $('#dmView').classList.add('hidden'); $('#savedView').classList.remove('hidden');
+  renderSavedMessages();
+}
 
 function renderFriends() {
   const box = $('#friendList'); box.innerHTML = '';
@@ -2223,6 +2386,7 @@ function openDm(uid) {
   st.lastDmMsgs = null;
   uiOnDmOpen(uid);
   $('#friendsItem').classList.remove('sel');
+  $('#savedItem').classList.remove('sel'); $('#savedView').classList.add('hidden');
   $('#friendTabs').classList.add('hidden');
   $('#dmActions').classList.remove('hidden');
   $('#friendsView').classList.add('hidden'); $('#dmView').classList.remove('hidden');
@@ -2420,7 +2584,15 @@ function renderUpdatePane() {
 // ---------- hesap: kullanıcı adı ve şifre ----------
 function renderAccount() {
   $('#accUser').textContent = st.username ? '@' + st.username : '—';
-  $('#accGmail').textContent = Backend.googleEmail() || 'Google ile giriş yapıldı';
+  const email = Backend.googleEmail() || '';
+  if (!email) { $('#accGmail').textContent = 'Google hesabı bağlı değil'; $('#accEmailToggle').classList.add('hidden'); }
+  else {
+    $('#accEmailToggle').classList.remove('hidden');
+    const at = email.lastIndexOf('@'), local = at > 0 ? email.slice(0, at) : email, domain = at > 0 ? email.slice(at) : '';
+    const masked = local.slice(0, 1) + '•'.repeat(Math.max(3, Math.min(8, local.length - 1))) + domain;
+    $('#accGmail').textContent = S.showEmail ? email : masked;
+    $('#accEmailToggle').textContent = S.showEmail ? 'Gizle' : 'Göster';
+  }
   $('#accMail').textContent = st.username ? '@' + st.username : '';
   $('#accPassState').textContent = Backend.hasPassword() ? '•••••••• (kullanıcı adınla giriş açık)' : 'Belirlenmemiş';
   $('#accForm').classList.add('hidden');
