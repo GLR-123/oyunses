@@ -1,0 +1,32 @@
+name: PR onizleme kurulumu
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Bagimliliklari kur
+        run: npm ci
+      - name: Onizleme kurulumu icin ayarlari ayir
+        run: >-
+          node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); p.productName='OyunSes Onizleme'; p.build.appId='com.glr123.oyunses.preview'; p.build.productName='OyunSes Onizleme'; p.build.publish=[]; p.build.nsis.artifactName='OyunSes-Onizleme-Kurulum.exe'; p.build.nsis.shortcutName='OyunSes Onizleme'; fs.writeFileSync('package.json', JSON.stringify(p,null,2)+'\n')"
+      - name: Onizleme kurulum dosyasini olustur
+        run: npx electron-builder --win nsis --x64 --publish never
+      - name: Onizleme kurulumunu indirilebilir yap
+        uses: actions/upload-artifact@v4
+        with:
+          name: OyunSes-Onizleme-PR-${{ github.event.pull_request.number }}
+          path: dist/OyunSes-Onizleme-Kurulum.exe
+          if-no-files-found: error
+          retention-days: 14
