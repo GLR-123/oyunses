@@ -4,6 +4,14 @@
    Kullanıcıların yazdığı içerik (mesajlar, adlar, kanal adları) çevrilmez. */
 const I18N_EN = {
   '# Yazı': '# Text', '10 sn geri': 'Back 10 s', '10 sn ileri': 'Forward 10 s',
+  '24 saat': '24-hour', '12 saat': '12-hour', 'Açık tema': 'Light theme', 'Arayüz dili': 'Interface language',
+  'Aydınlık ortamlar için açık arayüz.': 'A light interface for bright rooms.',
+  'Loş ortamlar için koyu arayüz.': 'A dark interface for dim rooms.',
+  'Dil ve saat': 'Language & time', 'Erişilebilirlik': 'Accessibility', 'Geçiş ve animasyonları azalt': 'Reduce transitions and animations',
+  'Görünüm': 'Appearance', 'Hareketi azalt': 'Reduce motion', 'Koyu tema': 'Dark theme', 'Saat biçimi': 'Time format',
+  "Saatler bilgisayarının yerel saat dilimine göre gösterilir.": "Times use your computer's local time zone.",
+  "OyunSes'in renk düzenini seç. Tercihin bu bilgisayarda saklanır.": "Choose OyunSes's color theme. Your choice is saved on this computer.",
+  'Sistem': 'System', 'Yazı boyutu': 'Text size', 'Yüksek karşıtlık': 'High contrast', 'Yazı ve kenarlıkları belirginleştir': 'Increase text and border contrast',
   '1080p 30 FPS (net yazı)': '1080p 30 FPS (sharp text)', '1080p 60 FPS (en iyi, hızlı internet ister)': '1080p 60 FPS (best, needs fast internet)',
   '3-20 karakter: küçük harf, rakam, nokta, alt çizgi.': '3-20 characters: lowercase letters, digits, dot, underscore.',
   '480p 30 FPS (yavaş internet)': '480p 30 FPS (slow internet)', '720p 30 FPS': '720p 30 FPS', '720p 60 FPS (önerilen, akıcı)': '720p 60 FPS (recommended, smooth)',
@@ -14,7 +22,7 @@ const I18N_EN = {
   'Aynı ses kanalında ya da aramadaysanız oynat/durdur/sar ikinizde aynı anda olur': "If you're in the same voice channel or call, play/pause/seek happens for both of you",
   'Aç': 'Open', 'Açık': 'On', 'BAĞLI GOOGLE HESABI': 'LINKED GOOGLE ACCOUNT', 'Bağlantı': 'Connection',
   'Bağlantı kalitesi ölçülüyor…': 'Measuring connection quality…', 'Bağlantıyı kes': 'Disconnect', 'Bekleyen': 'Pending',
-  'Bildirim sesi': 'Notification sound', 'Bildirimler ve başlangıç': 'Notifications & startup',
+  'Bildirim sesi': 'Notification sound', 'Bildirimler': 'Notifications', 'Bildirimler ve başlangıç': 'Notifications & startup',
   'Bilgisayar açılınca OyunSes arka planda başlar; mesajları kaçırmazsın.': "OyunSes starts in the background with Windows so you don't miss messages.",
   'Bilgisayar sesini de paylaş': 'Also share computer audio', 'Bilgisayardan film / video': 'Movie / video from computer',
   'Birlikte izlemek için arkadaşın da aynı dosyayı seçer.': 'To watch together, your friend picks the same file.',
@@ -208,7 +216,7 @@ function i18nApply() {
 function setLang(l) {
   S.lang = l === 'en' ? 'en' : 'tr'; save();
   i18nApply();
-  if (typeof renderAll === 'function' && st.user) { try { renderAll(); renderDmList(); if (st.dmWith) { uiRenderDmInfo(); uiRenderProfile(); } } catch {} }
+  if (typeof renderAll === 'function' && st.user) { try { renderAll(); renderDmList(); if (typeof renderMessages === 'function') renderMessages(); if (Array.isArray(st.lastDmMsgs)) renderDm(st.lastDmMsgs); if (st.dmWith) { uiRenderDmInfo(); uiRenderProfile(); } } catch {} }
 }
 (function bindI18n() {
   i18nObs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title'] });

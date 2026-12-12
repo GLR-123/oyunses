@@ -57,9 +57,18 @@ function safeParse(t) { try { return JSON.parse(t) || {}; } catch { return {}; }
 const S = Object.assign({
   micId: '', spkId: '', threshold: 10, noiseSup: true, lastServer: '', mirrorCam: true, notifyOn: true, notifySound: true, closeToTray: true,
   ovCorner: 'tr', ovSize: 'm', ovOpacity: 90, ovNames: 'all', hotkeys: {},
+  theme: 'dark', textSize: 'normal', highContrast: false, reduceMotion: false, timeFormat: '24',
 }, safeParse(localStorage.getItem('oyunses')));
 S.hotkeys = { ...DEFAULT_HOTKEYS, ...S.hotkeys };
 function save() { try { localStorage.setItem('oyunses', JSON.stringify(S)); } catch {} }
+function applyLocalAppearance() {
+  const root = document.documentElement;
+  root.dataset.theme = S.theme === 'light' ? 'light' : 'dark';
+  root.dataset.textSize = S.textSize === 'large' ? 'large' : 'normal';
+  root.classList.toggle('high-contrast', !!S.highContrast);
+  root.classList.toggle('reduce-motion', !!S.reduceMotion);
+}
+applyLocalAppearance();
 
 // ---------- durum ----------
 const st = {
@@ -1583,6 +1592,10 @@ function openSettings(tab) {
   $('#mirrorCam').checked = S.mirrorCam;
   $('#pipOpacity').value = S.pipOpacity || 100;
   $('#optNotify').checked = S.notifyOn; $('#optNotifySound').checked = S.notifySound; $('#optTray').checked = S.closeToTray;
+  $('#themeDark').checked = S.theme !== 'light'; $('#themeLight').checked = S.theme === 'light';
+  $('#textSize').value = S.textSize === 'large' ? 'large' : 'normal';
+  $('#highContrast').checked = !!S.highContrast; $('#reduceMotion').checked = !!S.reduceMotion;
+  $('#timeFormat').value = S.timeFormat === '12' ? '12' : '24';
   window.native.appSettings().then((r) => { $('#optAutoStart').checked = !!r.autoStart; }).catch(() => {});
   $('#ovCorner').value = S.ovCorner; $('#ovSize').value = S.ovSize;
   $('#ovOpacity').value = S.ovOpacity; $('#ovNames').value = S.ovNames;
@@ -1644,6 +1657,16 @@ function bindUI() {
   document.addEventListener('click', (e) => { if (!e.target.closest('#userMenu') && !e.target.closest('.mem') && !e.target.closest('.chan-user') && !e.target.closest('#meBox')) hideUserMenu(); });
   $('#checkUpdBtn').onclick = async () => { onUpdateStatus({ state: 'checking' }); onUpdateStatus(await window.native.checkUpdate()); };
   $('#installUpdBtn').onclick = installUpdate;
+  $('#themeDark').onchange = () => { if ($('#themeDark').checked) { S.theme = 'dark'; save(); applyLocalAppearance(); } };
+  $('#themeLight').onchange = () => { if ($('#themeLight').checked) { S.theme = 'light'; save(); applyLocalAppearance(); } };
+  $('#textSize').onchange = () => { S.textSize = $('#textSize').value === 'large' ? 'large' : 'normal'; save(); applyLocalAppearance(); };
+  $('#highContrast').onchange = () => { S.highContrast = $('#highContrast').checked; save(); applyLocalAppearance(); };
+  $('#reduceMotion').onchange = () => { S.reduceMotion = $('#reduceMotion').checked; save(); applyLocalAppearance(); };
+  $('#timeFormat').onchange = () => {
+    S.timeFormat = $('#timeFormat').value === '12' ? '12' : '24'; save();
+    if (typeof renderMessages === 'function') renderMessages();
+    if (Array.isArray(st.lastDmMsgs)) renderDm(st.lastDmMsgs);
+  };
   $('#updNow').onclick = installUpdate;
   $('#updNow2').onclick = installUpdate;
   $('#updCancel').onclick = cancelUpdate;
@@ -2235,7 +2258,7 @@ function dmMsgEl(id, m, cont) {
   if (!cont) {
     const h = document.createElement('div'); h.className = 'head'; h.textContent = uname(m.from);
     const t = document.createElement('span'); t.className = 'time';
-    t.textContent = new Date(m.at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    t.textContent = new Date(m.at).toLocaleString(S.lang === 'en' ? 'en-US' : 'tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: S.timeFormat === '12' });
     h.append(t); body.append(h);
   }
   const tx = document.createElement('div'); tx.className = 'text'; linkify(tx, m.text);
@@ -2252,7 +2275,7 @@ function callRowEl(id, m) {
   const row = document.createElement('div'); row.className = 'msg callrow';
   const ic = document.createElement('span'); ic.className = 'cr-ic'; ic.textContent = '📞';
   const tx = document.createElement('span');
-  const t = new Date(m.at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const t = new Date(m.at).toLocaleString(S.lang === 'en' ? 'en-US' : 'tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: S.timeFormat === '12' });
   if (m.kind === 'call-start') {
     const who = document.createElement('b'); who.textContent = m.from === me ? 'Sen' : uname(m.from);
     tx.append(who, document.createTextNode(' ' + m.text.replace(/^📞\s*/, '')));
