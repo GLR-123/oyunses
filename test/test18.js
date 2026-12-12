@@ -1,9 +1,13 @@
+const path = require('path');
+const APP_DIR = path.join(__dirname, '..');
+const OUT_DIR = path.join(__dirname, '..', 'test-output') + '/';
+require('fs').mkdirSync(OUT_DIR, { recursive: true });
 const { _electron } = require('playwright-core');
 const { PeerServer } = require('peer');
-const startMock = require('/home/claude/repo/test/mock-server.js');
+const startMock = require('./mock-server.js');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function launch(tag, uid, name) {
-  const app = await _electron.launch({ executablePath: require('electron'), args: ['/home/claude/repo', '--no-sandbox', `--user-data-dir=/tmp/ud18-${tag}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const app = await _electron.launch({ executablePath: require('electron'), args: [APP_DIR, '--no-sandbox', `--user-data-dir=/tmp/ud18-${tag}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const w = (await app.windows()).find((x) => true) || await app.firstWindow();
   const logs = []; w.on('pageerror', (e) => logs.push(`[${tag}] PAGEERROR ${e.message}`)); w.on('console', (m) => { if (m.type() === 'error') logs.push(`[${tag}] ${m.text()}`); });
   await w.evaluate(([uid, name]) => { localStorage.setItem('oyunses-mock', JSON.stringify({ uid, name, photo: '' })); localStorage.setItem('mock-logged', '1'); localStorage.setItem('oyunses-server', JSON.stringify({ host: '127.0.0.1', port: 9123, path: '/', secure: false })); }, [uid, name]);

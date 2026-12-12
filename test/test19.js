@@ -1,9 +1,13 @@
+const path = require('path');
+const APP_DIR = path.join(__dirname, '..');
+const OUT_DIR = path.join(__dirname, '..', 'test-output') + '/';
+require('fs').mkdirSync(OUT_DIR, { recursive: true });
 const { _electron } = require('playwright-core');
 const { PeerServer } = require('peer');
-const startMock = require('/home/claude/repo/test/mock-server.js');
+const startMock = require('./mock-server.js');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function launch(tag, uid, name) {
-  const app = await _electron.launch({ executablePath: require('electron'), args: ['/home/claude/repo', '--no-sandbox', `--user-data-dir=/tmp/ud19-${tag}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+  const app = await _electron.launch({ executablePath: require('electron'), args: [APP_DIR, '--no-sandbox', `--user-data-dir=/tmp/ud19-${tag}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
   const w = await app.firstWindow(); const logs = [];
   w.on('pageerror', (e) => logs.push(`[${tag}] PAGEERROR ${e.message}`)); w.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') logs.push(`[${tag}] ${m.type()} ${m.text().slice(0, 200)}`); });
   await app.evaluate(({ BrowserWindow }) => { const m = BrowserWindow.getAllWindows().find((x) => x.getTitle() === 'OyunSes'); if (m) m.setSize(1280, 800); });
@@ -12,7 +16,7 @@ async function launch(tag, uid, name) {
   await w.reload(); await w.waitForSelector('#app:not(.hidden)', { timeout: 20000 });
   return { app, w, logs };
 }
-const OUT = '/home/claude/onizleme19/'; require('fs').mkdirSync(OUT, { recursive: true });
+const OUT = OUT_DIR; require('fs').mkdirSync(OUT, { recursive: true });
 (async () => {
   PeerServer({ port: 9123, path: '/', host: '127.0.0.1' }); startMock(9124); await sleep(400);
   const A = await launch('a', 'uA', 'Emre'), B = await launch('b', 'uB', 'Ali');

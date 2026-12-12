@@ -1,9 +1,13 @@
+const path = require('path');
+const APP_DIR = path.join(__dirname, '..');
+const OUT_DIR = path.join(__dirname, '..', 'test-output') + '/';
+require('fs').mkdirSync(OUT_DIR, { recursive: true });
 const { _electron } = require('playwright-core');
 const { PeerServer } = require('peer');
-const startMock = require('/home/claude/repo/test/mock-server.js');
+const startMock = require('./mock-server.js');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function launch(tag, uid, name) {
-  const app = await _electron.launch({ executablePath: require('electron'), args: ['/home/claude/repo', '--no-sandbox', `--user-data-dir=/tmp/ud14-${tag}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const app = await _electron.launch({ executablePath: require('electron'), args: [APP_DIR, '--no-sandbox', `--user-data-dir=/tmp/ud14-${tag}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const w = await app.firstWindow(); const logs = []; w.on('pageerror', (e) => logs.push(`[${tag}] PAGEERROR ${e.message}`));
   await w.evaluate(([uid, name]) => { localStorage.setItem('oyunses-mock', JSON.stringify({ uid, name, photo: '' })); localStorage.setItem('mock-logged', '1'); localStorage.setItem('mock-pw-' + uid, name.toLowerCase()); localStorage.setItem('oyunses-server', JSON.stringify({ host: '127.0.0.1', port: 9123, path: '/', secure: false })); }, [uid, name]);
   await w.evaluate(([uid, name]) => new Promise((res) => { const ws = new WebSocket('ws://127.0.0.1:9124'); ws.onopen = () => { ws.send(JSON.stringify({ op: 'set', path: 'users/' + uid, val: { name, username: name.toLowerCase() } })); setTimeout(res, 200); }; }), [uid, name]);
@@ -56,7 +60,7 @@ async function launch(tag, uid, name) {
   console.log('A pip stream:', await A.w.evaluate(() => st.pip.src && st.pip.src.type + ' ' + !!pipEl('v').srcObject), '| title', await A.w.textContent('#pipTitle'));
   await B.w.click('#camBtn'); await sleep(1500);
   console.log('after B stops cam, A pip:', await A.w.evaluate(() => st.pip.src), '| pip visible', (await A.pipInfo()).vis);
-  await A.w.screenshot({ path: '/home/claude/shotPip.png' });
+  await A.w.screenshot({ path: OUT_DIR + 'shotPip.png' });
   console.log(A.logs.concat(B.logs).join('\n') || 'no errors');
   await A.app.close(); await B.app.close(); process.exit(0);
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });
