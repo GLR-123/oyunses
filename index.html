@@ -319,9 +319,13 @@
       <div class="set-nav-title">AYARLAR</div>
       <button data-tab="account" class="set-tab sel">👤 Hesabım</button>
       <button data-tab="voice" class="set-tab">🎤 Ses ve görüntü</button>
+      <button data-tab="appearance" class="set-tab">◐ Görünüm</button>
+      <button data-tab="accessibility" class="set-tab">◎ Erişilebilirlik</button>
       <button data-tab="overlay" class="set-tab">🪟 Overlay</button>
-      <button data-tab="notify" class="set-tab">🔔 Bildirimler ve başlangıç</button>
+      <button data-tab="notify" class="set-tab">🔔 Bildirimler</button>
+      <button data-tab="system" class="set-tab">⚙ Sistem</button>
       <button data-tab="keys" class="set-tab">⌨️ Kısayollar</button>
+      <button data-tab="language" class="set-tab">文 Dil ve saat</button>
       <button data-tab="update" class="set-tab">🔄 Güncellemeler <span id="updDot" class="count hidden">1</span></button>
       <div class="set-nav-sep"></div>
       <button id="logoutBtn" class="set-tab danger-text">↩ Çıkış yap</button>
@@ -339,7 +343,6 @@
           <div class="acc-row"><div><div class="acc-label">KULLANICI ADI</div><div id="accUser">—</div></div><button class="btn" id="accUserBtn">Değiştir</button></div>
           <div class="acc-row"><div><div class="acc-label">BAĞLI GOOGLE HESABI</div><div id="accGmail">—</div></div></div>
           <div class="acc-row"><div><div class="acc-label">ŞİFRE</div><div id="accPassState">—</div></div><button class="btn" id="accPassBtn">Şifreyi değiştir</button></div>
-          <div class="acc-row"><div><div class="acc-label">DİL / LANGUAGE</div><div class="muted small">Arayüz dili</div></div><select id="langSelect"><option value="tr">Türkçe</option><option value="en">English</option></select></div>
         </div>
         <div id="accForm" class="acc-form hidden">
           <div id="accFormUserWrap"><label>Yeni kullanıcı adı</label><div class="uname-row"><span>@</span><input id="accNewUser" maxlength="20" spellcheck="false"></div><div class="hint-line" id="accUserHint"></div></div>
@@ -360,6 +363,24 @@
           <div class="meter-wrap"><div class="meter"><div id="micMeter"></div><div id="thrMark"></div></div><input type="range" id="threshold" min="1" max="60" value="10"><span class="muted small">Konuşunca yeşil çubuk beyaz çizgiyi geçmeli.</span></div>
           <label>Gürültü engelleme</label><label class="chk"><input type="checkbox" id="noiseSup" checked> Açık</label>
           <label>Kendi kameram</label><label class="chk"><input type="checkbox" id="mirrorCam" checked> Ayna gibi göster (karşı taraf seni normal görür)</label>
+        </div>
+      </section>
+
+      <section data-pane="appearance" class="pane hidden">
+        <h2>Görünüm</h2>
+        <p class="muted small">OyunSes'in renk düzenini seç. Tercihin bu bilgisayarda saklanır.</p>
+        <div class="setting-options">
+          <label class="setting-option"><span><b>Koyu tema</b><small>Loş ortamlar için koyu arayüz.</small></span><input type="radio" name="themeMode" value="dark" id="themeDark"></label>
+          <label class="setting-option"><span><b>Açık tema</b><small>Aydınlık ortamlar için açık arayüz.</small></span><input type="radio" name="themeMode" value="light" id="themeLight"></label>
+        </div>
+      </section>
+
+      <section data-pane="accessibility" class="pane hidden">
+        <h2>Erişilebilirlik</h2>
+        <div class="set-grid">
+          <label for="textSize">Yazı boyutu</label><select id="textSize"><option value="normal">Normal</option><option value="large">Büyük</option></select>
+          <label for="highContrast">Yüksek karşıtlık</label><label class="chk"><input type="checkbox" id="highContrast"> Yazı ve kenarlıkları belirginleştir</label>
+          <label for="reduceMotion">Hareketi azalt</label><label class="chk"><input type="checkbox" id="reduceMotion"> Geçiş ve animasyonları azalt</label>
         </div>
       </section>
 
@@ -384,13 +405,28 @@
       </section>
 
       <section data-pane="notify" class="pane hidden">
-        <h2>Bildirimler ve başlangıç</h2>
+        <h2>Bildirimler</h2>
         <div class="toggles">
           <label class="tg"><div><b>Masaüstü bildirimleri</b><span>Mesaj, arama ve arkadaşlık isteklerinde Windows bildirimi göster.</span></div><input type="checkbox" id="optNotify"></label>
           <label class="tg"><div><b>Bildirim sesi</b><span>Yeni mesaj gelince kısa bir ses çal.</span></div><input type="checkbox" id="optNotifySound"></label>
+        </div>
+      </section>
+
+      <section data-pane="system" class="pane hidden">
+        <h2>Sistem</h2>
+        <div class="toggles">
           <label class="tg"><div><b>Kapatınca sistem tepsisine küçült</b><span>X'e basınca OyunSes arka planda çalışmaya devam eder, bildirimler gelir. Tamamen kapatmak için saatin yanındaki simgeye sağ tıkla.</span></div><input type="checkbox" id="optTray"></label>
           <label class="tg"><div><b>Windows açılınca başlat</b><span>Bilgisayar açılınca OyunSes arka planda başlar; mesajları kaçırmazsın.</span></div><input type="checkbox" id="optAutoStart"></label>
         </div>
+      </section>
+
+      <section data-pane="language" class="pane hidden">
+        <h2>Dil ve saat</h2>
+        <div class="set-grid">
+          <label for="langSelect">Arayüz dili</label><select id="langSelect"><option value="tr">Türkçe</option><option value="en">English</option></select>
+          <label for="timeFormat">Saat biçimi</label><select id="timeFormat"><option value="24">24 saat</option><option value="12">12 saat</option></select>
+        </div>
+        <p class="muted small">Saatler bilgisayarının yerel saat dilimine göre gösterilir.</p>
       </section>
 
       <section data-pane="keys" class="pane hidden">

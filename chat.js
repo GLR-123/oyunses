@@ -33,12 +33,12 @@ function isText(ch) { return ch && ch.type === 'text'; }
 function excerpt(t, n = 100) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; }
 function usernameOf(uid) { return (st.users[uid] && st.users[uid].username) || ''; }
 function memberUids(sid) { const s = st.servers[sid]; return Object.keys((s && s.members) || {}); }
-function fmtTime(at) { return new Date(at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }); }
+function fmtTime(at) { return new Date(at).toLocaleTimeString(S.lang === 'en' ? 'en-US' : 'tr-TR', { hour: '2-digit', minute: '2-digit', hour12: S.timeFormat === '12' }); }
 function fmtDay(at) {
   const d = new Date(at), t = new Date(); const y = new Date(); y.setDate(t.getDate() - 1);
   if (d.toDateString() === t.toDateString()) return 'Bugün';
   if (d.toDateString() === y.toDateString()) return 'Dün';
-  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+  return d.toLocaleDateString(S.lang === 'en' ? 'en-US' : 'tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 // ---------- başlangıç ----------
@@ -393,7 +393,7 @@ function messageEl(id, m, o) {
     const n = document.createElement('span'); n.className = 'head'; n.textContent = uname(m.from);
     n.onclick = (e) => showUserMenu(m.from, e);
     const t = document.createElement('span'); t.className = 'time';
-    t.textContent = `${fmtDay(m.at) === 'Bugün' ? 'Bugün' : new Date(m.at).toLocaleDateString('tr-TR')} ${fmtTime(m.at)}`;
+    t.textContent = `${fmtDay(m.at) === 'Bugün' ? 'Bugün' : new Date(m.at).toLocaleDateString(S.lang === 'en' ? 'en-US' : 'tr-TR')} ${fmtTime(m.at)}`;
     h.append(n, t);
     if (o.where === 'chan' && CH.pins[id]) { const p = document.createElement('span'); p.className = 'time'; p.textContent = '📌 sabitlendi'; h.append(p); }
     body.append(h);

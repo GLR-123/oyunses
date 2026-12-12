@@ -35,3 +35,8 @@ Windows için Discord benzeri sesli sohbet uygulaması. Sürüm: package.json i�
 
 ## Planlanmış ama yapılmamış işler
 Yazılı sunucu kanalları, roller/yetkiler, bas-konuş, soundboard, profil/kapak fotoğrafı, oyun algılama, etkinlikler/forum, moderasyon (ayrıntılı liste kullanıcının talimat dosyasında).
+
+## Ayarlar (1.9.4)
+- Ayarlar penceresi görünüm, erişilebilirlik, sistem ve dil/saat sayfalarıyla genişletildi. Bildirim ve sistem başlangıç seçenekleri ayrı sayfalara ayrıldı.
+- Koyu/açık tema, büyük yazı, yüksek karşıtlık ve azaltılmış hareket tercihleri uygulamanın yerel ayarlarında saklanır.
+- Dil seçimi ayrı sayfada durur. 12/24 saat biçimi sunucu sohbeti ve özel mesaj zaman damgalarında kullanılır; saat dilimi işletim sisteminden alınır.
