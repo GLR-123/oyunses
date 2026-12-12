@@ -45,6 +45,7 @@ Yazılı sunucu kanalları, roller/yetkiler, bas-konuş, soundboard, profil/kapa
 - Hesap e-postası varsayılan olarak maskelenir; kullanıcı ekrandan geçici olarak gösterebilir.
 - Veri dışa aktarma; hesap, arkadaşlık, tercih, özel mesaj ve erişilebilen sunucu yazı kanalı verilerini JSON olarak indirir. Erişim hataları dosyada listelenir.
 - Engellenen hesaplar yeni Gizlilik ve veriler sayfasından görülebilir ve engeli kaldırılabilir.
+- Kanal mesajları yerel İşaretler listesine kaydedilebilir, buradan mesaja gidilebilir ve veri dışa aktarımına eklenir.
 - Masaüstü bildirimleri mesaj, kanal etiketi, arkadaşlık ve arama türlerine göre ayrı yönetilir. Mesaj metni bildirim ve yerel bildirim yüzeylerinde gizlenebilir.
 - Kanal görselleri hemen gösterilebilir, bulanıklaştırılabilir veya tıklamayla açılabilir.
 - Ses giriş profilleri yankı engelleme, gürültü azaltma ve otomatik kazanç değerlerini yönetir; seçili mikrofon/hoparlör ve görüntü tercihleri tek işlemle varsayılana alınabilir.

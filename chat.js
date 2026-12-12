@@ -427,6 +427,7 @@ function messageEl(id, m, o) {
   // araç çubuğu
   const tools = document.createElement('div'); tools.className = 'tools';
   const tb = (icon, title, fn) => { const b = document.createElement('button'); b.textContent = icon; b.title = title; b.onclick = (e) => { e.stopPropagation(); fn(e); }; tools.append(b); };
+  if (o.where === 'chan') tb(isMessageBookmarked(CH.sid, CH.cid, id) ? '⭐' : '☆', 'İşaretle / işareti kaldır', () => toggleMessageBookmark(id, m));
   if (o.where === 'chan') tb('😀', 'Tepki ekle', (e) => reactionPicker(id, e));
   tb('↩️', 'Yanıtla', () => startReply(id, m, o.where));
   if (o.where === 'chan') tb('🧵', 'Dizi başlat / aç', () => openThread(id));

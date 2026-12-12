@@ -60,6 +60,7 @@ const S = Object.assign({
   theme: 'dark', textSize: 'normal', highContrast: false, reduceMotion: false, timeFormat: '24',
   inputProfile: 'isolation', echoCancellation: true, autoGainControl: true, showEmail: false, mediaMode: 'show',
   showNotificationContent: true, notifyMessages: true, notifyMentions: true, notifyFriends: true, notifyCalls: true, soundEffects: true,
+  bookmarks: [],
 }, safeParse(localStorage.getItem('oyunses')));
 S.hotkeys = { ...DEFAULT_HOTKEYS, ...S.hotkeys };
 function save() { try { localStorage.setItem('oyunses', JSON.stringify(S)); } catch {} }
@@ -1607,7 +1608,7 @@ function openSettings(tab) {
   $('#soundEffects').checked = S.soundEffects !== false;
   $('#inputProfile').value = ['isolation', 'studio', 'custom'].includes(S.inputProfile) ? S.inputProfile : 'isolation';
   $('#echoCancel').checked = S.echoCancellation !== false; $('#autoGain').checked = S.autoGainControl !== false;
-  renderBlockedUsers();
+  renderBlockedUsers(); renderSavedMessages();
   window.native.appSettings().then((r) => { $('#optAutoStart').checked = !!r.autoStart; }).catch(() => {});
   $('#ovCorner').value = S.ovCorner; $('#ovSize').value = S.ovSize;
   $('#ovOpacity').value = S.ovOpacity; $('#ovNames').value = S.ovNames;
@@ -1656,6 +1657,38 @@ function renderBlockedUsers() {
   }
 }
 
+function isMessageBookmarked(sid, cid, mid) {
+  return (Array.isArray(S.bookmarks) ? S.bookmarks : []).some((item) => item && item.sid === sid && item.cid === cid && item.mid === mid);
+}
+function toggleMessageBookmark(mid, message) {
+  if (!Array.isArray(S.bookmarks)) S.bookmarks = [];
+  const index = S.bookmarks.findIndex((item) => item && item.sid === CH.sid && item.cid === CH.cid && item.mid === mid);
+  if (index >= 0) { S.bookmarks.splice(index, 1); toast('İşaret kaldırıldı.'); }
+  else {
+    S.bookmarks.unshift({ sid: CH.sid, cid: CH.cid, mid, text: String(message.text || '').slice(0, 2000), from: message.from || '', at: message.at || Date.now(), server: (st.servers[CH.sid] && st.servers[CH.sid].name) || '', channel: chanName(CH.sid, CH.cid) || CH.cid });
+    toast('Mesaj İşaretler bölümüne kaydedildi ⭐');
+  }
+  save(); renderSavedMessages(); if (typeof renderMessages === 'function') renderMessages();
+}
+function renderSavedMessages() {
+  const box = $('#savedMessages'); if (!box) return;
+  box.innerHTML = '';
+  const items = Array.isArray(S.bookmarks) ? [...S.bookmarks] : [];
+  if (!items.length) { const empty = document.createElement('div'); empty.className = 'muted pad'; empty.textContent = 'Henüz işaretlenmiş mesaj yok. Kanal mesajındaki ☆ simgesine basarak kaydedebilirsin.'; box.append(empty); return; }
+  items.sort((a, b) => (b.at || 0) - (a.at || 0));
+  for (const item of items) {
+    const row = document.createElement('article'); row.className = 'saved-message';
+    const meta = document.createElement('div'); meta.className = 'muted small'; meta.textContent = `${item.server || 'Sunucu'} · #${item.channel || item.cid || 'kanal'} · ${item.from ? uname(item.from) : ''}`;
+    const text = document.createElement('div'); text.className = 'saved-message-text'; text.textContent = item.text || '(Metinsiz mesaj)';
+    const actions = document.createElement('div'); actions.className = 'row';
+    const jump = document.createElement('button'); jump.className = 'btn small'; jump.type = 'button'; jump.textContent = 'Mesaja git';
+    jump.onclick = () => chatJump(item.sid, item.cid, item.mid);
+    const remove = document.createElement('button'); remove.className = 'btn small'; remove.type = 'button'; remove.textContent = 'İşareti kaldır';
+    remove.onclick = () => { S.bookmarks = S.bookmarks.filter((entry) => entry && !(entry.sid === item.sid && entry.cid === item.cid && entry.mid === item.mid)); save(); renderSavedMessages(); };
+    actions.append(jump, remove); row.append(meta, text, actions); box.append(row);
+  }
+}
+
 async function exportPersonalData() {
   const button = $('#exportDataBtn'), status = $('#exportStatus'), uid = st.user && st.user.uid;
   if (!uid || !confirm('Bu dosya özel mesajlarını ve sunucu mesajlarını içerebilir. Yalnızca güvendiğin yerde sakla. Verileri bu bilgisayara indirmek istiyor musun?')) return;
@@ -1687,6 +1720,7 @@ async function exportPersonalData() {
         theme: S.theme, textSize: S.textSize, highContrast: S.highContrast, reduceMotion: S.reduceMotion, timeFormat: S.timeFormat,
         mediaMode: S.mediaMode, notifyOn: S.notifyOn, notifySound: S.notifySound, showNotificationContent: S.showNotificationContent,
       },
+      savedMessages: Array.isArray(S.bookmarks) ? S.bookmarks : [],
       incompleteReads: warnings,
     };
     const file = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
@@ -1760,6 +1794,7 @@ function bindUI() {
   };
   $('#accEmailToggle').onclick = () => { S.showEmail = !S.showEmail; save(); renderAccount(); };
   $('#exportDataBtn').onclick = exportPersonalData;
+  $('#savedItem').onclick = showSavedMessages;
   $('#showNotificationContent').onchange = () => { S.showNotificationContent = $('#showNotificationContent').checked; save(); };
   $('#mediaMode').onchange = () => {
     S.mediaMode = ['show', 'blur', 'click'].includes($('#mediaMode').value) ? $('#mediaMode').value : 'show'; save();
@@ -2248,6 +2283,7 @@ function showFriends() {
   if (typeof uiSyncCallModal === 'function') uiSyncCallModal();
   if (st.dmUnsub) { st.dmUnsub(); st.dmUnsub = null; }
   $('#friendsItem').classList.add('sel');
+  $('#savedItem').classList.remove('sel'); $('#savedView').classList.add('hidden');
   $('#friendTabs').classList.remove('hidden');
   $('#dmActions').classList.add('hidden');
   if (st.typingUnsub) { st.typingUnsub(); st.typingUnsub = null; }
@@ -2257,6 +2293,17 @@ function showFriends() {
   renderFriends(); renderDmList();
 }
 function setViewHomeOnly() { if (st.view !== 'home') setView('home'); }
+function showSavedMessages() {
+  setViewHomeOnly(); st.dmWith = null;
+  if (typeof uiSyncCallModal === 'function') uiSyncCallModal();
+  if (st.dmUnsub) { st.dmUnsub(); st.dmUnsub = null; }
+  if (st.typingUnsub) { st.typingUnsub(); st.typingUnsub = null; }
+  $('#friendsItem').classList.remove('sel'); $('#savedItem').classList.add('sel');
+  $('#friendTabs').classList.add('hidden'); $('#dmActions').classList.add('hidden');
+  $('#homeTitle').textContent = '⭐ İşaretler';
+  $('#friendsView').classList.add('hidden'); $('#dmView').classList.add('hidden'); $('#savedView').classList.remove('hidden');
+  renderSavedMessages();
+}
 
 function renderFriends() {
   const box = $('#friendList'); box.innerHTML = '';
@@ -2339,6 +2386,7 @@ function openDm(uid) {
   st.lastDmMsgs = null;
   uiOnDmOpen(uid);
   $('#friendsItem').classList.remove('sel');
+  $('#savedItem').classList.remove('sel'); $('#savedView').classList.add('hidden');
   $('#friendTabs').classList.add('hidden');
   $('#dmActions').classList.remove('hidden');
   $('#friendsView').classList.add('hidden'); $('#dmView').classList.remove('hidden');

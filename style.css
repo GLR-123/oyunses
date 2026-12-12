@@ -235,6 +235,9 @@ body.view-home #memberPanel, body.view-home .content{display:none}
 .att-reveal{display:block;min-width:220px;min-height:96px;padding:12px 20px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);color:var(--text);cursor:pointer}
 .att-reveal:hover{border-color:var(--accent);background:var(--hover)}
 .att-img.media-blurred{filter:blur(18px);cursor:zoom-in}
+.saved-view{flex:1;min-height:0;overflow:auto;padding:12px 20px}
+.saved-message{display:grid;gap:8px;padding:12px;margin-bottom:10px;border:1px solid var(--border);border-radius:9px;background:var(--bg4)}
+.saved-message-text{white-space:pre-wrap;overflow-wrap:anywhere}
 .setting-option{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:15px 16px;border:1px solid var(--border);border-radius:10px;background:var(--bg4);cursor:pointer}
 .setting-option:hover{border-color:var(--accent)}
 .setting-option span{display:grid;gap:4px}
