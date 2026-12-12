@@ -319,6 +319,7 @@
       <div class="set-nav-title">AYARLAR</div>
       <button data-tab="account" class="set-tab sel">👤 Hesabım</button>
       <button data-tab="voice" class="set-tab">🎤 Ses ve görüntü</button>
+      <button data-tab="privacy" class="set-tab">🛡 Gizlilik ve veriler</button>
       <button data-tab="appearance" class="set-tab">◐ Görünüm</button>
       <button data-tab="accessibility" class="set-tab">◎ Erişilebilirlik</button>
       <button data-tab="overlay" class="set-tab">🪟 Overlay</button>
@@ -341,7 +342,7 @@
         </div>
         <div class="acc-rows">
           <div class="acc-row"><div><div class="acc-label">KULLANICI ADI</div><div id="accUser">—</div></div><button class="btn" id="accUserBtn">Değiştir</button></div>
-          <div class="acc-row"><div><div class="acc-label">BAĞLI GOOGLE HESABI</div><div id="accGmail">—</div></div></div>
+          <div class="acc-row"><div><div class="acc-label">BAĞLI GOOGLE HESABI</div><div id="accGmail">—</div></div><button class="btn small" id="accEmailToggle" type="button">Göster</button></div>
           <div class="acc-row"><div><div class="acc-label">ŞİFRE</div><div id="accPassState">—</div></div><button class="btn" id="accPassBtn">Şifreyi değiştir</button></div>
         </div>
         <div id="accForm" class="acc-form hidden">
@@ -359,11 +360,30 @@
         <div class="set-grid">
           <label>Mikrofon</label><select id="micSelect"></select>
           <label>Hoparlör / Kulaklık</label><select id="spkSelect"></select>
+          <label>Giriş profili</label><select id="inputProfile"><option value="isolation">Ses izolasyonu</option><option value="studio">Stüdyo (işlemesiz)</option><option value="custom">Özel</option></select>
           <label>Konuşma hassasiyeti</label>
           <div class="meter-wrap"><div class="meter"><div id="micMeter"></div><div id="thrMark"></div></div><input type="range" id="threshold" min="1" max="60" value="10"><span class="muted small">Konuşunca yeşil çubuk beyaz çizgiyi geçmeli.</span></div>
           <label>Gürültü engelleme</label><label class="chk"><input type="checkbox" id="noiseSup" checked> Açık</label>
+          <label>Yankı engelleme</label><label class="chk"><input type="checkbox" id="echoCancel" checked> Açık</label>
+          <label>Otomatik kazanç</label><label class="chk"><input type="checkbox" id="autoGain" checked> Açık</label>
           <label>Kendi kameram</label><label class="chk"><input type="checkbox" id="mirrorCam" checked> Ayna gibi göster (karşı taraf seni normal görür)</label>
         </div>
+        <div class="row settings-actions"><button class="btn" id="resetAvBtn" type="button">Ses ve görüntü ayarlarını sıfırla</button><button class="btn" id="previewSoundBtn" type="button">Bildirim sesini önizle</button></div>
+      </section>
+
+      <section data-pane="privacy" class="pane hidden">
+        <h2>Gizlilik ve veriler</h2>
+        <p class="muted small">Bu seçenekler bu bilgisayarda saklanır. Sunucu güvenlik kuralları olmadan başka kullanıcıların erişimini değiştirmez.</p>
+        <div class="toggles">
+          <label class="tg"><div><b>Bildirimde mesaj içeriğini göster</b><span>Kapalıysa bildirimlerde mesaj metni yerine genel bir uyarı görünür.</span></div><input type="checkbox" id="showNotificationContent"></label>
+        </div>
+        <div class="set-grid privacy-media-row"><label for="mediaMode">Sohbetteki görseller</label><select id="mediaMode"><option value="show">Doğrudan göster</option><option value="blur">Bulanık göster</option><option value="click">Tıklayınca göster</option></select></div>
+        <h3>Engellenen hesaplar</h3>
+        <div id="blockedUsers" class="blocked-users"><div class="muted small">Yükleniyor…</div></div>
+        <h3>Verilerimi dışa aktar</h3>
+        <p class="muted small">Hesap bilgilerini, arkadaşlarını, ayarlarını, özel mesajlarını ve erişebildiğin sunucu kanallarındaki mesajları JSON dosyası olarak bu bilgisayara indir.</p>
+        <button class="btn" id="exportDataBtn" type="button">Verilerimi indir</button>
+        <div class="muted small" id="exportStatus" aria-live="polite"></div>
       </section>
 
       <section data-pane="appearance" class="pane hidden">
@@ -409,7 +429,13 @@
         <div class="toggles">
           <label class="tg"><div><b>Masaüstü bildirimleri</b><span>Mesaj, arama ve arkadaşlık isteklerinde Windows bildirimi göster.</span></div><input type="checkbox" id="optNotify"></label>
           <label class="tg"><div><b>Bildirim sesi</b><span>Yeni mesaj gelince kısa bir ses çal.</span></div><input type="checkbox" id="optNotifySound"></label>
+          <label class="tg"><div><b>Özel mesajlar</b><span>Özel sohbetlerden bildirim al.</span></div><input type="checkbox" id="notifyMessages"></label>
+          <label class="tg"><div><b>Kanal etiketleri</b><span>Yazı kanallarında adın anıldığında bildirim al.</span></div><input type="checkbox" id="notifyMentions"></label>
+          <label class="tg"><div><b>Arkadaşlık bildirimleri</b><span>Gelen istek ve kabul bildirimlerini göster.</span></div><input type="checkbox" id="notifyFriends"></label>
+          <label class="tg"><div><b>Arama bildirimleri</b><span>Gelen ve cevapsız aramaları bildir.</span></div><input type="checkbox" id="notifyCalls"></label>
+          <label class="tg"><div><b>Uygulama ses efektleri</b><span>Ses kanalına girip çıkarken kısa efekt çal.</span></div><input type="checkbox" id="soundEffects"></label>
         </div>
+        <button class="btn small" id="previewNotifySound" type="button">Ses örneğini çal</button>
       </section>
 
       <section data-pane="system" class="pane hidden">

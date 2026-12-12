@@ -228,6 +228,13 @@ body.view-home #memberPanel, body.view-home .content{display:none}
 .update-box{display:flex;justify-content:space-between;align-items:center;gap:16px;background:var(--bg4);border-radius:8px;padding:16px}
 .upd-btns{display:flex;gap:8px}
 .setting-options{display:grid;gap:10px;margin-top:18px;max-width:560px}
+.settings-actions{gap:8px;flex-wrap:wrap;margin-top:14px}
+.privacy-media-row{margin:16px 0 24px;max-width:560px}
+.blocked-users{display:grid;gap:8px;max-width:560px}
+.blocked-user-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg4)}
+.att-reveal{display:block;min-width:220px;min-height:96px;padding:12px 20px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);color:var(--text);cursor:pointer}
+.att-reveal:hover{border-color:var(--accent);background:var(--hover)}
+.att-img.media-blurred{filter:blur(18px);cursor:zoom-in}
 .setting-option{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:15px 16px;border:1px solid var(--border);border-radius:10px;background:var(--bg4);cursor:pointer}
 .setting-option:hover{border-color:var(--accent)}
 .setting-option span{display:grid;gap:4px}
