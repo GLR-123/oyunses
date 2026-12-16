@@ -153,6 +153,15 @@
           ".write": "auth != null && (auth.uid === $uid || (!data.exists() && newData.child('from').val() === auth.uid))"
         }
       }
+    },
+    "vinvite": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$from": {
+          ".read": "auth != null && auth.uid === $from",
+          ".write": "auth != null && (auth.uid === $uid || auth.uid === $from)"
+        }
+      }
     }
   }
 }

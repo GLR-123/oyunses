@@ -140,6 +140,11 @@ const I18N_EN = {
   'Görünmez (çevrimdışı görünürsün)': 'Invisible (appear offline)', 'Sohbeti sabitle ': 'Pin conversation', 'Daha eski mesajlarda da ara': 'Also search older messages',
   'Kanallar': 'Channels', 'Üyeler': 'Members', 'Arama': 'Search', 'Yükleniyor': 'Loading', 'Bu sohbetin başlangıcı. İlk mesajı sen gönder 👋': 'This is the start of your conversation. Say hi 👋',
   'Sesli sohbettesin.': "You're in voice chat.", 'Aramada ': 'In a call', 'Fotoğraf / dosya ekle': 'Add photo / file',
+  // 1.10 ses kanalına çağırma
+  'Ses kanalına arkadaş çağır': 'Invite a friend to voice', 'Sese çağır': 'Invite to voice', 'Kanala katıl': 'Join channel', 'Çağrılıyor…': 'Ringing…', 'Kabul etti': 'Accepted', 'Reddetti': 'Declined', 'Cevap vermedi': 'No answer',
+  'Sunucudaki üyeler': 'Server members', 'Sunucuda olmayan arkadaşlar': 'Friends not in this server', 'Çağrılacak kimse yok': 'No one to invite', 'Herkes zaten kanalda ya da sunucuda başka üye yok': 'Everyone is already here or the server has no other members',
+  'Önce bir ses kanalına gir': 'Join a voice channel first', 'Bu sunucuya üye değilsin; katılınca sunucuya da eklenirsin.': "You're not in this server; joining adds you to it.",
+  'Birini çağırmak için önce bir sunucunun ses kanalına gir.': 'Join a server voice channel to invite someone.', 'Engellediğin birini çağıramazsın.': "You can't invite someone you blocked.", 'Bu ses kanalı artık yok.': 'This voice channel no longer exists.',
   // 1.9
   'Ekran paylaş / Birlikte İzle': 'Share screen / Watch Together', 'Birlikte İzle — açık': 'Watch Together — on', 'Film ya da YouTube, oyunun köşesinde küçük pencerede': 'Movie or YouTube in a small window over your game',
   'Ekranını paylaşmak için önce bir ses kanalına gir ya da arama başlat. Birlikte İzle tek başına da çalışır.': 'Join a voice channel or start a call to share your screen. Watch Together also works on its own.',
@@ -165,6 +170,8 @@ const I18N_EN = {
   'Hafif bulanık': 'Slight blur', 'Bulanık': 'Blur', 'Gün batımı': 'Sunset', 'Uzay': 'Space', 'Orman': 'Forest', 'Oyun odası': 'Game room', 'Sade': 'Plain', 'Kendi resmin': 'Your image',
 };
 const I18N_RX = [
+  [/^(.+) kanalına çağır$/, '$1 — invite to channel'], [/^seni (.+) › (.+) ses kanalına çağırıyor$/, 'is inviting you to $1 › $2'], [/^seni (.+) › (.+) ses kanalına çağırdı$/, 'invited you to $1 › $2'],
+  [/^(.+) sese çağrıldı$/, '$1 was invited to voice'], [/^(.+) çağrılıyor…$/, 'Ringing $1…'], [/^(.+) çağrını kabul etti$/, '$1 accepted your invite'], [/^(.+) çağrını reddetti$/, '$1 declined your invite'], [/^(.+) çağrına cevap vermedi$/, '$1 did not answer your invite'], [/^(.+) zaten bu kanalda\.$/, '$1 is already in this channel.'],
   [/^1 Ortak Sunucu$/, '1 Mutual Server'], [/^(\d+) Ortak Sunucu$/, '$1 Mutual Servers'], [/^ORTAK SUNUCULAR — (\d+)$/, 'MUTUAL SERVERS — $1'], [/^Aramada · (.+)$/, 'In call · $1'],
   [/^#(.+) kanalına mesaj gönder$/, 'Message #$1'], [/^(.+) yazıyor…$/, '$1 is typing…'], [/^(.+) seni aradı ama cevap vermedin\.$/, 'You missed a call from $1.'],
   [/^#(.+) kanalına hoş geldin!$/, 'Welcome to #$1!'], [/^(.+) ile konuşuyorsun\.$/, "You're talking with $1."], [/^(.+) aranıyor…$/, 'Calling $1…'],

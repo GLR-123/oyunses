@@ -50,3 +50,9 @@ Yazılı sunucu kanalları, roller/yetkiler, bas-konuş, soundboard, profil/kapa
 - Kanal görselleri hemen gösterilebilir, bulanıklaştırılabilir veya tıklamayla açılabilir.
 - Ses giriş profilleri yankı engelleme, gürültü azaltma ve otomatik kazanç değerlerini yönetir; seçili mikrofon/hoparlör ve görüntü tercihleri tek işlemle varsayılana alınabilir.
 - 2FA, telefon doğrulama, yaş/aile kontrolleri, abonelik ve faturalandırma için mevcut kimlik doğrulama/arka uç altyapısı bulunmadığından bu sürümde sahte arayüz eklenmez.
+
+## 1.10.0 — Ses kanalına çağırma
+- `invite.js`: ses kanalındayken alt çubuktaki "Ses kanalına arkadaş çağır" düğmesi ya da kişiye sağ tık → "Sese çağır".
+- Veri yolu `vinvite/{çağrılan}/{çağıran}` (state: ringing/accepted/declined/missed, 30 sn). Firebase kuralı eklendi ve konsolda yayınlandı.
+- Sunucuda olmayan arkadaşa özel mesajdan "Kanala katıl" bağlantılı davet gider; kabul edince sunucuya da üye olur.
+- Engellenen kişiden gelen çağrı otomatik reddedilir; Rahatsız etmeyin modunda zil çalmaz. Kabul kısayolu: gelen arama kısayolu (Ctrl+Shift+A).

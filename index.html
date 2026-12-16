@@ -192,6 +192,7 @@
       </div>
       <div class="cgroup">
         <button id="screenBtn" class="cb" data-icon="screen" title="Ekran paylaş / Birlikte İzle"><span hidden>Ekran</span></button>
+        <button id="inviteBtn" class="cb voice-only" data-icon="invite" title="Ses kanalına arkadaş çağır"></button>
         <button id="sbBtn" class="cb voice-only" data-icon="soundboard" data-sb-anchor="1" title="Ses panosu"></button>
         <button id="moreBtn" class="cb" data-icon="more" title="Diğer seçenekler"></button>
       </div>
@@ -506,6 +507,19 @@
 </div>
 
 <!-- GELEN ARAMA -->
+<div id="vinvModal" class="modal hidden">
+  <div class="call-card">
+    <div class="avatar call-av" id="vinvAv"></div>
+    <div class="call-name" id="vinvName"></div>
+    <div class="muted" id="vinvText"></div>
+    <div class="muted small hidden" id="vinvJoinNote">Bu sunucuya üye değilsin; katılınca sunucuya da eklenirsin.</div>
+    <div class="call-btns">
+      <button class="round red" id="vinvDecline" title="Reddet">✕</button>
+      <button class="round green" id="vinvJoin" title="Kanala katıl">🔊</button>
+    </div>
+    <div class="muted small" id="vinvHint"></div>
+  </div>
+</div>
 <div id="callModal" class="modal hidden">
   <div class="call-card">
     <div class="avatar call-av" id="callAv"></div>
@@ -582,6 +596,7 @@
 <script src="ui.js"></script>
   <script src="sounds.js"></script>
   <script src="camfx.js"></script>
+  <script src="invite.js"></script>
   <script src="icons.js"></script>
   <script src="i18n.js"></script>
 </body>

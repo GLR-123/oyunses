@@ -764,6 +764,7 @@ async function leaveVoice(switching) {
   if (!st.voice) return;
   if (st.voice.kind === 'dm' && st.call && !switching) return endCall('hangup');
   const room = st.voice;
+  if (typeof vinvCancelAll === 'function') vinvCancelAll();
   if (st.voiceUnsub) { st.voiceUnsub(); st.voiceUnsub = null; }
   broadcast({ t: 'bye' });
   stopShare('screen'); stopShare('camera');
@@ -1886,7 +1887,7 @@ function bindUI() {
 
   window.native.onHotkey((name) => {
     if (!st.user) return;
-    ({ mute: toggleMute, deafen: toggleDeaf, overlay: () => toggleOverlay(), edit: () => toggleEdit(), movie: () => pipAction('toggle'), answer: () => st.incoming && acceptIncoming(false),
+    ({ mute: toggleMute, deafen: toggleDeaf, overlay: () => toggleOverlay(), edit: () => toggleEdit(), movie: () => pipAction('toggle'), answer: () => (st.incoming ? acceptIncoming(false) : VI.inc && vinvAccept()),
       pipShow: () => st.pip.src && pipShow(!st.pip.visible), pipBack: () => pipAction('back'), pipFwd: () => pipAction('fwd'),
       pipVolUp: () => pipVolume(st.pip.vol + 10), pipVolDown: () => pipVolume(st.pip.vol - 10),
       pipBig: () => window.native.pip('scale', 1.15), pipSmall: () => window.native.pip('scale', 0.87) })[name]?.();
@@ -1947,6 +1948,7 @@ function avatarWithDot(uid) {
 function startSocial() {
   const me = st.user.uid;
   watchUser(me);
+  if (typeof vinvWatch === 'function') vinvWatch();
   // çevrimiçi durumu: bağlantı kopunca sunucu "çevrimdışı" yazar
   Backend.onConnected && Backend.onConnected(async (ok) => {
     if (!ok) return;
@@ -2041,6 +2043,7 @@ function onNotificationClick(a) {
   if (a.type === 'dm') openDm(a.uid);
   else if (a.type === 'friends') { st.friendTab = 'pending'; setView('home'); showFriends(); }
   else if (a.type === 'home') setView('home');
+  else if (a.type === 'vinvite') window.native.showMain && window.native.showMain();
   else if (a.type === 'msg') chatJump(a.sid, a.cid, a.mid);
 }
 
@@ -2241,6 +2244,7 @@ function showUserMenu(uid, ev) {
     add('💬 Mesaj gönder', () => openDm(uid));
     add('📞 Sesli ara', () => startCall(uid, false));
     add('🎥 Görüntülü ara', () => startCall(uid, true));
+    if (vinvRoom() && !vinvInChannel(uid)) add('📣 Sese çağır', () => inviteToVoice(uid));
     add(st.pins[uid] ? '📌 Sabitlemeyi kaldır' : '📌 Sohbeti sabitle', () => togglePin(uid));
     const f = st.friends[uid];
     if (!f) add('➕ Arkadaş ekle', () => addFriend(uid));
@@ -2440,7 +2444,12 @@ function callRowEl(id, m) {
   const ic = document.createElement('span'); ic.className = 'cr-ic'; ic.textContent = '📞';
   const tx = document.createElement('span');
   const t = new Date(m.at).toLocaleString(S.lang === 'en' ? 'en-US' : 'tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: S.timeFormat === '12' });
-  if (m.kind === 'call-start') {
+  if (m.kind === 'vinvite') {
+    ic.textContent = '📣';
+    const who = document.createElement('b'); who.textContent = m.from === me ? 'Sen' : uname(m.from);
+    tx.append(who, document.createTextNode(' ' + m.text.replace(/^📣\s*/, '')));
+    if (m.from !== me) { const a = document.createElement('a'); a.className = 'join'; a.textContent = 'Kanala katıl'; a.onclick = () => vinvFromDm(m.from, m); tx.append(document.createTextNode(' — '), a); }
+  } else if (m.kind === 'call-start') {
     const who = document.createElement('b'); who.textContent = m.from === me ? 'Sen' : uname(m.from);
     tx.append(who, document.createTextNode(' ' + m.text.replace(/^📞\s*/, '')));
     const ringing = m.from !== me && st.incoming && st.incoming.from === m.from && Date.now() - m.at < 40000;
@@ -2474,7 +2483,7 @@ function renderDm(msgs) {
   const blocked = isBlocked(st.dmWith);
   for (const [id, m] of list) {
     if (!newDone && st.dmReadAtOpen && m.from !== me && m.at > st.dmReadAtOpen && !st.dmFilter) { const ns = document.createElement('div'); ns.className = 'new-sep'; ns.innerHTML = '<span>YENİ</span>'; log.append(ns); newDone = true; prev = null; }
-    if (m.kind === 'call' || m.kind === 'call-start') { log.append(callRowEl(id, m)); prev = m; continue; }
+    if (m.kind === 'call' || m.kind === 'call-start' || m.kind === 'vinvite') { log.append(callRowEl(id, m)); prev = m; continue; }
     if (blocked && m.from !== me) { const b = document.createElement('div'); b.className = 'blocked-msg'; b.textContent = 'Engellediğin kullanıcıdan 1 mesaj — göster'; b.onclick = () => { b.replaceWith(dmMsgEl(id, m, false)); }; log.append(b); prev = null; continue; }
     const cont = prev && prev.from === m.from && m.at - prev.at < 5 * 60 * 1000 && m.kind !== 'call' && prev.kind !== 'call';
     log.append(dmMsgEl(id, m, cont));
