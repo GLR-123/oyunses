@@ -150,6 +150,7 @@ async function vinvJoin(sid, cid) {
       await Backend.set(`userServers/${me}/${sid}`, true);
     } catch { return toast('Sunucuya katılamadın. Sunucu silinmiş olabilir.'); }
     for (let i = 0; i < 30 && !st.servers[sid]; i++) await new Promise((r) => setTimeout(r, 150));
+    if (typeof announceJoin === 'function') announceJoin(sid);
   }
   const srv = st.servers[sid];
   if (!srv || !srv.channels || !srv.channels[cid]) return toast('Bu ses kanalı artık yok.');

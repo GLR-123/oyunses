@@ -140,6 +140,19 @@ const I18N_EN = {
   'Görünmez (çevrimdışı görünürsün)': 'Invisible (appear offline)', 'Sohbeti sabitle ': 'Pin conversation', 'Daha eski mesajlarda da ara': 'Also search older messages',
   'Kanallar': 'Channels', 'Üyeler': 'Members', 'Arama': 'Search', 'Yükleniyor': 'Loading', 'Bu sohbetin başlangıcı. İlk mesajı sen gönder 👋': 'This is the start of your conversation. Say hi 👋',
   'Sesli sohbettesin.': "You're in voice chat.", 'Aramada ': 'In a call', 'Fotoğraf / dosya ekle': 'Add photo / file',
+  // 1.11 sunucu şablonu
+  'Sunucu menüsü': 'Server menu', 'İnsanları davet et': 'Invite people', 'Sunucu ayarları': 'Server settings', 'Kanal oluştur': 'Create channel', 'Kategori oluştur': 'Create category', 'Davet kodunu kopyala': 'Copy invite code', 'Sunucudan ayrıl': 'Leave server',
+  'DAVET KODU': 'INVITE CODE', 'ARKADAŞLARIN': 'YOUR FRIENDS', 'Kopyala': 'Copy', 'Davet et': 'Invite', 'Üye': 'Member', 'Gönderildi ✓': 'Sent ✓', 'Gönderiliyor…': 'Sending…',
+  'SUNUCU ADI': 'SERVER NAME', 'HAKKINDA': 'ABOUT', 'STANDART KANALLAR': 'STANDARD CHANNELS', 'Eksik standart kanalları ekle': 'Add missing standard channels', 'Sunucunu kısaca anlat': 'Describe your server',
+  'Bu yazı #hakkında kanalının başında ve davet penceresinde görünür.': 'This text appears at the top of #hakkında and in the invite window.',
+  '#hakkında, #duyurular, #genel ve Genel ses kanalından silinmiş olanları geri ekler; var olanlara dokunmaz.': 'Re-adds any of #hakkında, #duyurular, #genel and the Genel voice channel that were deleted; leaves existing ones alone.',
+  'Hakkında (isteğe bağlı) — örn. Akşamları Valorant ve GTA': 'About (optional) — e.g. Valorant and GTA in the evenings',
+  'Sunucu şu kanallarla açılır: BİLGİ (#hakkında, #duyurular), METİN KANALLARI (#genel), SES KANALLARI (Genel). Sonra istediğin kadar ekleyebilirsin.': 'New servers start with: INFO (#hakkında, #duyurular), TEXT CHANNELS (#genel), VOICE CHANNELS (Genel). Add as many as you like afterwards.',
+  'Bu kanala sadece sunucu sahibi yazabilir.': 'Only the server owner can post in this channel.', 'Hakkında yazısını düzenle': 'Edit about text', 'Sunucu ayarları kaydedildi': 'Server settings saved',
+  'Sunucuya katıl': 'Join server', 'Sunucuya git': 'Go to server', '👋 sunucuya katıldı': '👋 joined the server', 'Sadece ben yazabileyim': 'Only I can post',
+  'BİLGİ': 'INFO', 'METİN KANALLARI': 'TEXT CHANNELS', 'SES KANALLARI': 'VOICE CHANNELS', 'Eksik standart kanallar eklendi': 'Missing standard channels added',
+  'Sunucu kuruldu. Arkadaşlarını çağırmak için sunucu adına tıkla → İnsanları davet et': 'Server created. To invite friends, click the server name → Invite people',
+  'Arkadaş listende kimse yok. Kodu kopyalayıp gönderebilirsin.': 'Your friend list is empty. Copy the code and send it.',
   // 1.10 ses kanalına çağırma
   'Ses kanalına arkadaş çağır': 'Invite a friend to voice', 'Sese çağır': 'Invite to voice', 'Kanala katıl': 'Join channel', 'Çağrılıyor…': 'Ringing…', 'Kabul etti': 'Accepted', 'Reddetti': 'Declined', 'Cevap vermedi': 'No answer',
   'Sunucudaki üyeler': 'Server members', 'Sunucuda olmayan arkadaşlar': 'Friends not in this server', 'Çağrılacak kimse yok': 'No one to invite', 'Herkes zaten kanalda ya da sunucuda başka üye yok': 'Everyone is already here or the server has no other members',
@@ -170,6 +183,8 @@ const I18N_EN = {
   'Hafif bulanık': 'Slight blur', 'Bulanık': 'Blur', 'Gün batımı': 'Sunset', 'Uzay': 'Space', 'Orman': 'Forest', 'Oyun odası': 'Game room', 'Sade': 'Plain', 'Kendi resmin': 'Your image',
 };
 const I18N_RX = [
+  [/^(.+) sunucusuna arkadaşlarını davet et$/, 'Invite friends to $1'], [/^(\d+) üye · Sahibi: (.+?)( · Kuruluş: (.+))?$/, (m, n, o, _x, d) => `${n} members · Owner: ${o}` + (d ? ` · Created: ${d}` : '')],
+  [/^seni (.+) sunucusuna davet etti$/, 'invited you to $1'], [/^(.+) sunucusuna hoş geldin! 👋$/, 'Welcome to $1! 👋'],
   [/^(.+) kanalına çağır$/, '$1 — invite to channel'], [/^seni (.+) › (.+) ses kanalına çağırıyor$/, 'is inviting you to $1 › $2'], [/^seni (.+) › (.+) ses kanalına çağırdı$/, 'invited you to $1 › $2'],
   [/^(.+) sese çağrıldı$/, '$1 was invited to voice'], [/^(.+) çağrılıyor…$/, 'Ringing $1…'], [/^(.+) çağrını kabul etti$/, '$1 accepted your invite'], [/^(.+) çağrını reddetti$/, '$1 declined your invite'], [/^(.+) çağrına cevap vermedi$/, '$1 did not answer your invite'], [/^(.+) zaten bu kanalda\.$/, '$1 is already in this channel.'],
   [/^1 Ortak Sunucu$/, '1 Mutual Server'], [/^(\d+) Ortak Sunucu$/, '$1 Mutual Servers'], [/^ORTAK SUNUCULAR — (\d+)$/, 'MUTUAL SERVERS — $1'], [/^Aramada · (.+)$/, 'In call · $1'],

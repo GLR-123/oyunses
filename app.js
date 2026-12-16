@@ -582,12 +582,15 @@ async function createServer() {
     await Backend.set('servers/' + sid, {
       name: name.slice(0, 30), owner: uid, created: Date.now(),
       members: { [uid]: true },
-      channels: { sohbet: { name: 'genel', order: 0, type: 'text' }, genel: { name: 'Genel', order: 1 } },
+      about: ($('#newServerAbout').value.trim() || defaultAbout(name.slice(0, 30))).slice(0, 500),
+      tpl: TPL_VERSION,
+      ...serverTemplate(),
     });
+    $('#newServerAbout').value = '';
     await Backend.set(`userServers/${uid}/${sid}`, true);
     $('#serverModal').classList.add('hidden'); $('#newServerName').value = '';
     S.lastServer = sid; st.sid = null; selectServer(sid);
-    toast(`Sunucu kuruldu. Davet kodu: ${sid}`, 6000);
+    toast('Sunucu kuruldu. Arkadaşlarını çağırmak için sunucu adına tıkla → İnsanları davet et', 6000);
   } catch (e) { $('#serverError').textContent = 'Oluşturulamadı: ' + e.message; }
 }
 
@@ -600,6 +603,7 @@ async function joinServer() {
     await Backend.set(`userServers/${uid}/${code}`, true);
     $('#serverModal').classList.add('hidden'); $('#joinCode').value = '';
     S.lastServer = code; st.sid = null; selectServer(code);
+    setTimeout(() => announceJoin(code), 800);
   } catch { $('#serverError').textContent = 'Bu kodla bir sunucu bulunamadı. Kodu kontrol et.'; }
 }
 
@@ -634,6 +638,7 @@ async function deleteChannel(cid) {
 }
 
 function renderChannels() {
+  if (st.sid && typeof ensureServerTemplate === 'function') ensureServerTemplate(st.sid);
   const srv = st.sid && st.servers[st.sid];
   $('#serverName').textContent = srv ? srv.name : 'Sunucu yok';
   $('#inviteBox').classList.toggle('hidden', !srv);
@@ -1755,7 +1760,6 @@ function bindUI() {
   $('#accNewUser').oninput = () => checkUsernameInput($('#accNewUser'), $('#accUserHint'), true);
   $('#addFriendBtn').onclick = addFriendByName;
   $('#addFriendUser').onkeydown = (e) => { if (e.key === 'Enter') addFriendByName(); };
-  $('#inviteBox').onclick = () => { navigator.clipboard.writeText(st.sid || '').then(() => toast('Davet kodu kopyalandı — arkadaşına gönder')).catch(() => {}); };
   $('#addServerBtn').onclick = () => { $('#serverError').textContent = ''; $('#serverModal').classList.remove('hidden'); $('#newServerName').focus(); };
   $('#serverCancel').onclick = () => $('#serverModal').classList.add('hidden');
   $('#createServerBtn').onclick = createServer;
@@ -2444,7 +2448,13 @@ function callRowEl(id, m) {
   const ic = document.createElement('span'); ic.className = 'cr-ic'; ic.textContent = '📞';
   const tx = document.createElement('span');
   const t = new Date(m.at).toLocaleString(S.lang === 'en' ? 'en-US' : 'tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: S.timeFormat === '12' });
-  if (m.kind === 'vinvite') {
+  if (m.kind === 'sinvite') {
+    ic.textContent = '📨';
+    const who = document.createElement('b'); who.textContent = m.from === me ? 'Sen' : uname(m.from);
+    tx.append(who, document.createTextNode(' ' + m.text.replace(/^📨\s*/, '').replace(/\s*\(davet kodu: [A-Z0-9]{8}\)$/, '')));
+    const code = (/davet kodu: ([A-Z0-9]{8})\)$/.exec(m.text) || [])[1];
+    if (code) { const a = document.createElement('a'); a.className = 'join'; a.textContent = st.servers[code] ? 'Sunucuya git' : 'Sunucuya katıl'; a.onclick = () => joinServerById(code); tx.append(document.createTextNode(' — '), a); }
+  } else if (m.kind === 'vinvite') {
     ic.textContent = '📣';
     const who = document.createElement('b'); who.textContent = m.from === me ? 'Sen' : uname(m.from);
     tx.append(who, document.createTextNode(' ' + m.text.replace(/^📣\s*/, '')));
@@ -2483,7 +2493,7 @@ function renderDm(msgs) {
   const blocked = isBlocked(st.dmWith);
   for (const [id, m] of list) {
     if (!newDone && st.dmReadAtOpen && m.from !== me && m.at > st.dmReadAtOpen && !st.dmFilter) { const ns = document.createElement('div'); ns.className = 'new-sep'; ns.innerHTML = '<span>YENİ</span>'; log.append(ns); newDone = true; prev = null; }
-    if (m.kind === 'call' || m.kind === 'call-start' || m.kind === 'vinvite') { log.append(callRowEl(id, m)); prev = m; continue; }
+    if (m.kind === 'call' || m.kind === 'call-start' || m.kind === 'vinvite' || m.kind === 'sinvite') { log.append(callRowEl(id, m)); prev = m; continue; }
     if (blocked && m.from !== me) { const b = document.createElement('div'); b.className = 'blocked-msg'; b.textContent = 'Engellediğin kullanıcıdan 1 mesaj — göster'; b.onclick = () => { b.replaceWith(dmMsgEl(id, m, false)); }; log.append(b); prev = null; continue; }
     const cont = prev && prev.from === m.from && m.at - prev.at < 5 * 60 * 1000 && m.kind !== 'call' && prev.kind !== 'call';
     log.append(dmMsgEl(id, m, cont));

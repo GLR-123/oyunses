@@ -224,6 +224,7 @@ function channelMenu(cid, ev) {
       const set = (cat) => Backend.update(`servers/${st.sid}/channels/${cid}`, { cat }).catch((e) => toast(e.message));
       setTimeout(() => popMenu(ev, [[(ch.cat ? '' : '✔ ') + 'Kategori yok', () => set(null)], ...cats.map(([id, c]) => [(ch.cat === id ? '✔ ' : '') + c.name, () => set(id)])]), 0);
     }],
+    ...(isText(ch) ? [[(ch.ro ? '✔ ' : '') + '🔒 Sadece ben yazabileyim', () => Backend.update(`servers/${st.sid}/channels/${cid}`, { ro: ch.ro ? null : true }).catch((e) => toast(e.message))]] : []),
     ['⬆️ Yukarı taşı', () => moveChannel(cid, -1)],
     ['⬇️ Aşağı taşı', () => moveChannel(cid, 1)],
     ['🗑️ Kanalı sil', () => deleteChannel(cid), 'danger-text'],
@@ -256,7 +257,8 @@ function chatOnServerSelected(sid) {
   const srv = st.servers[sid]; if (!srv) return;
   const last = (safeParse(localStorage.getItem('oyunses-lasttext')))[sid];
   const texts = Object.entries(srv.channels || {}).filter(([, c]) => isText(c)).sort((a, b) => (a[1].order || 0) - (b[1].order || 0));
-  const target = (last && srv.channels[last] && isText(srv.channels[last])) ? last : (texts[0] && texts[0][0]);
+  const pref = texts.find(([id, c]) => !c.ro && (id === 'sohbet' || c.name === 'genel')) || texts.find(([, c]) => !c.ro) || texts[0];
+  const target = (last && srv.channels[last] && isText(srv.channels[last])) ? last : (pref && pref[0]);
   if (target) openText(target);
   else { closeChannelSubs(); CH.cid = null; CH.sid = sid; chatShowStage(); }
 }
@@ -282,6 +284,7 @@ function openText(cid) {
   $('#textTools').classList.remove('hidden');
   $('#chanTitle').textContent = '# ' + srv.channels[cid].name;
   $('#msgInput').placeholder = `#${srv.channels[cid].name} kanalına mesaj gönder`;
+  applyComposerLock();
   markRead(sid, cid);
   renderChannels();
   setTimeout(() => $('#msgInput').focus(), 0);
@@ -326,8 +329,10 @@ function renderMessagesNow() {
     e.innerHTML = '<div class="big"></div><div class="muted"></div>';
     e.querySelector('.big').textContent = `#${chanName(CH.sid, CH.cid)} kanalına hoş geldin!`;
     e.querySelector('.muted').textContent = 'Bu kanalın başlangıcı burası.';
-    list.append(e);
+    const chx = (curSrv() || {}).channels || {};
+    if (chx[CH.cid] && chx[CH.cid].about) list.append(aboutCardEl(CH.sid) || e); else list.append(e);
   }
+  applyComposerLock();
   let prev = null, prevDay = '', newDone = false;
   const meU = st.user.uid;
   for (const [id, m] of entries) {

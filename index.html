@@ -78,11 +78,12 @@
       </div>
     </div>
     <div id="serverSide" class="server-side">
-    <div class="server-head">
+    <div class="server-head" id="serverHead" title="Sunucu menüsü">
       <div class="sh-text">
         <div class="server-name" id="serverName">Sunucu yok</div>
-        <div class="room-code hidden" id="inviteBox" title="Kopyalamak için tıkla">Davet kodu: <b id="inviteCode"></b> 📋</div>
+        <div class="room-code hidden" id="inviteBox" hidden><b id="inviteCode"></b></div>
       </div>
+      <span class="sh-caret" aria-hidden="true">⌄</span>
       <span id="connDot" class="dot wait" title="Bağlantı"></span>
     </div>
 
@@ -267,10 +268,42 @@
     <h2>Sunucu</h2>
     <h3>Yeni sunucu oluştur</h3>
     <div class="row"><input id="newServerName" maxlength="30" placeholder="örn. Bizim Ekip"><button class="btn primary" id="createServerBtn">Oluştur</button></div>
+    <textarea id="newServerAbout" maxlength="500" rows="2" class="about-input" placeholder="Hakkında (isteğe bağlı) — örn. Akşamları Valorant ve GTA"></textarea>
+    <div class="muted small">Sunucu şu kanallarla açılır: BİLGİ (#hakkında, #duyurular), METİN KANALLARI (#genel), SES KANALLARI (Genel). Sonra istediğin kadar ekleyebilirsin.</div>
     <h3>Arkadaşının sunucusuna katıl</h3>
     <div class="row"><input id="joinCode" maxlength="8" placeholder="Davet kodu" style="text-transform:uppercase"><button class="btn" id="joinServerBtn">Katıl</button></div>
     <div id="serverError" class="error"></div>
     <div class="modal-foot"><button class="btn" id="serverCancel">Kapat</button></div>
+  </div>
+</div>
+
+<!-- SUNUCUYA DAVET -->
+<div id="sinvModal" class="modal hidden">
+  <div class="modal-card small-card">
+    <h2 id="sinvTitle">Arkadaşlarını davet et</h2>
+    <div class="muted small" id="sinvAbout"></div>
+    <h3>DAVET KODU</h3>
+    <div class="sinv-code"><b id="sinvCode"></b><button class="btn primary" id="sinvCopy">Kopyala</button></div>
+    <h3>ARKADAŞLARIN</h3>
+    <div id="sinvList" class="sinv-list"></div>
+    <div class="modal-foot"><button class="btn" id="sinvClose">Kapat</button></div>
+  </div>
+</div>
+
+<!-- SUNUCU AYARLARI -->
+<div id="ssModal" class="modal hidden">
+  <div class="modal-card small-card">
+    <h2>Sunucu ayarları</h2>
+    <h3>SUNUCU ADI</h3>
+    <input id="ssName" maxlength="30">
+    <h3>HAKKINDA</h3>
+    <textarea id="ssAbout" maxlength="500" rows="4" class="about-input" placeholder="Sunucunu kısaca anlat"></textarea>
+    <div class="muted small">Bu yazı #hakkında kanalının başında ve davet penceresinde görünür.</div>
+    <h3>STANDART KANALLAR</h3>
+    <button class="btn small" id="ssTpl">Eksik standart kanalları ekle</button>
+    <div class="muted small">#hakkında, #duyurular, #genel ve Genel ses kanalından silinmiş olanları geri ekler; var olanlara dokunmaz.</div>
+    <input type="hidden" id="ssSid">
+    <div class="modal-foot"><button class="btn" id="ssCancel">Vazgeç</button><button class="btn primary" id="ssSave">Kaydet</button></div>
   </div>
 </div>
 
@@ -597,6 +630,7 @@
   <script src="sounds.js"></script>
   <script src="camfx.js"></script>
   <script src="invite.js"></script>
+  <script src="server.js"></script>
   <script src="icons.js"></script>
   <script src="i18n.js"></script>
 </body>

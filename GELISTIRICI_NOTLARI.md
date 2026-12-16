@@ -56,3 +56,9 @@ Yazılı sunucu kanalları, roller/yetkiler, bas-konuş, soundboard, profil/kapa
 - Veri yolu `vinvite/{çağrılan}/{çağıran}` (state: ringing/accepted/declined/missed, 30 sn). Firebase kuralı eklendi ve konsolda yayınlandı.
 - Sunucuda olmayan arkadaşa özel mesajdan "Kanala katıl" bağlantılı davet gider; kabul edince sunucuya da üye olur.
 - Engellenen kişiden gelen çağrı otomatik reddedilir; Rahatsız etmeyin modunda zil çalmaz. Kabul kısayolu: gelen arama kısayolu (Ctrl+Shift+A).
+
+## 1.11.0 — Sunucu şablonu
+- `server.js`: yeni sunucu her zaman BİLGİ (#hakkında, #duyurular), METİN KANALLARI (#genel), SES KANALLARI (Genel) ile açılır. Kanallar normal kanal gibi silinip yeniden adlandırılabilir.
+- Eski sunuculara eksikler sahibi açınca bir kez eklenir (`servers/{sid}/tpl`). Silinen kanal geri gelmez; Sunucu ayarları → "Eksik standart kanalları ekle" ile geri eklenir.
+- Kanal alanı `ro: true` → sadece sunucu sahibi yazar (Firebase kuralı `chan/.../messages` içinde de var). `about: true` olan kanalın başında sunucunun Hakkında kartı görünür (`servers/{sid}/about`).
+- Davet kodu sol üstten kaldırıldı; sunucu adına tıklayınca açılan menüde. Arkadaşa özel mesajdan `sinvite` türünde "Sunucuya katıl" bağlantılı davet gider. Katılan üye #genel'e "sunucuya katıldı" mesajı bırakır.
