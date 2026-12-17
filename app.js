@@ -770,6 +770,7 @@ async function leaveVoice(switching) {
   if (st.voice.kind === 'dm' && st.call && !switching) return endCall('hangup');
   const room = st.voice;
   if (typeof vinvCancelAll === 'function') vinvCancelAll();
+  if (typeof rcEndAll === 'function') rcEndAll();
   if (st.voiceUnsub) { st.voiceUnsub(); st.voiceUnsub = null; }
   broadcast({ t: 'bye' });
   stopShare('screen'); stopShare('camera');
@@ -831,6 +832,7 @@ function applyMemberVolume(m) {
 
 function leaveMember(id, silent) {
   const m = st.members.get(id); if (!m) return;
+  rcOnMemberGone(id);
   st.members.delete(id);
   try { m.voice && m.voice.close(); } catch {}
   for (const c of [...Object.values(m.calls), ...Object.values(m.out)]) { try { c.close(); } catch {} }
@@ -907,6 +909,7 @@ function onData(m, d) {
     case 'stream-end': {
       const c = m.calls[d.kind]; if (c) { try { c.close(); } catch {} }
       delete m.calls[d.kind]; delete m.streams[d.kind];
+      if (d.kind === 'screen') { m.rcAvail = false; if (RCS.out && RCS.out.id === m.id) RCS.out = null; }
       pipStreamGone(m.id, d.kind);
       renderAll(); break;
     }
@@ -916,6 +919,7 @@ function onData(m, d) {
     }
     case 'pip': onPipRemote(m, d); break;
     case 'sb': sbOnRemote(m, d); break;
+    case 'rc-req': case 'rc-ok': case 'rc-no': case 'rc-end': case 'rc-in': rcOnData(m, d); break;
   }
 }
 
@@ -931,6 +935,7 @@ function onCall(call) {
   const kind = (call.metadata && call.metadata.kind) || 'voice';
   const m = member(call.peer);
   if (kind === 'voice') call.answer(st.mic); else call.answer();
+  if (kind === 'screen') m.rcAvail = !!(call.metadata && call.metadata.rc);
   bindCall(m, call, kind);
 }
 
@@ -952,6 +957,7 @@ function bindCall(m, call, kind) {
   call.on('close', () => {
     if (kind !== 'voice' && m.calls[kind] === call) {
       delete m.calls[kind]; delete m.streams[kind];
+      if (kind === 'screen') { m.rcAvail = false; if (RCS.out && RCS.out.id === m.id) RCS.out = null; }
       pipStreamGone(m.id, kind);
       renderAll();
     }
@@ -1019,6 +1025,7 @@ async function toggleScreen() {
   if (S.shareQuality && SHARE_Q[S.shareQuality]) $('#shareQuality').value = S.shareQuality;
   const src = await pickSource(list);
   if (!src) return;
+  st.screenMeta = { full: /^screen:/.test(src.id), displayId: src.displayId || '' };
   const q = SHARE_Q[$('#shareQuality').value] || SHARE_Q['720-60'];
   S.shareQuality = $('#shareQuality').value; save();
   st.shareQ = q;
@@ -1084,7 +1091,7 @@ function sendStream(id, kind) {
   if (!s || !st.peer) return;
   const m = member(id);
   if (m.out[kind]) { try { m.out[kind].close(); } catch {} }
-  m.out[kind] = st.peer.call(id, s, { metadata: { kind } });
+  m.out[kind] = st.peer.call(id, s, { metadata: { kind, rc: kind === 'screen' && !!(st.screenMeta && st.screenMeta.full) } });
   tuneSender(m.out[kind], kind);
 }
 
@@ -1098,7 +1105,7 @@ function stopShare(kind) {
   const s = kind === 'screen' ? st.screen : st.cam;
   if (!s) return;
   if (s.stopFx) s.stopFx(); else s.getTracks().forEach((t) => t.stop());
-  if (kind === 'screen') st.screen = null; else st.cam = null;
+  if (kind === 'screen') { st.screen = null; if (RCS.in) rcEndIn('share'); } else st.cam = null;
   for (const m of st.members.values()) {
     if (m.out[kind]) { try { m.out[kind].close(); } catch {} delete m.out[kind]; }
   }
@@ -1136,6 +1143,7 @@ function renderTiles() {
       el.querySelector('[data-a=full]').onclick = (e) => { e.stopPropagation(); toggleFullscreen(el); };
       el.ondblclick = () => toggleFullscreen(el);
       el.title = 'Tam ekran için çift tıkla';
+      rcBindTile(el);
       el.querySelector('[data-a=ov]').onclick = () => {
         const cur = st.pip.src;
         if (cur && cur.type === 'stream' && cur.owner === owner && cur.kind === kind) pipClose();
@@ -1153,6 +1161,7 @@ function renderTiles() {
     el.querySelector('.label').textContent = it.label;
     const ovOn = st.pip.src && st.pip.src.type === 'stream' && st.pip.src.owner === it.owner && st.pip.src.kind === it.kind;
     const b = el.querySelector('[data-a=ov]'); b.classList.toggle('on', !!ovOn); b.textContent = ovOn ? 'Köşeden kaldır' : '🎬 Köşede izle';
+    rcTileButton(el, it);
   }
   for (const c of [...box.children]) if (!keep.has(c.dataset.key)) { const v = c.querySelector('video'); if (v) v.srcObject = null; c.remove(); }
   $('#emptyStage').classList.toggle('hidden', items.length > 0 || !!st.voice);

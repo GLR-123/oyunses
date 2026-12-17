@@ -1,4 +1,5 @@
 // OyunSes - ana süreç (Electron)
+const { setupRemoteControl, stopRemoteControl } = require('./remote');
 const { app, BrowserWindow, globalShortcut, ipcMain, desktopCapturer, screen, session, shell, Tray, Menu, Notification, nativeImage } = require('electron');
 const path = require('path');
 const http = require('http');
@@ -244,6 +245,7 @@ function registerShortcuts(map) {
     } catch { failed.push(action); }
   }
   shortcuts = map;
+  if (global.rcAfterShortcuts) global.rcAfterShortcuts();
   return failed;
 }
 
@@ -259,7 +261,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('get-sources', async () => {
     const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
-    return sources.map(s => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL() }));
+    return sources.map(s => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL(), displayId: s.display_id || '' }));
   });
 
   ipcMain.handle('app-version', () => app.getVersion());
@@ -362,10 +364,11 @@ app.whenReady().then(() => {
   });
 
   createMain();
+  setupRemoteControl(mainWin);
   try { setupTray(); } catch (e) { console.warn('tray', e.message); }
   setupUpdater();
 });
 
 app.on('before-quit', () => { isQuitting = true; try { session.defaultSession.flushStorageData(); } catch {} });
-app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('will-quit', () => { stopRemoteControl('quit'); globalShortcut.unregisterAll(); });
 app.on('window-all-closed', () => app.quit());

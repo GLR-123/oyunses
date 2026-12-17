@@ -664,3 +664,10 @@ body.text-mode .controls{display:none}
 .sinv-row{display:flex;align-items:center;gap:10px;padding:6px;border-radius:6px}
 .sinv-row:hover{background:rgba(255,255,255,.04)}
 .sinv-name{flex:1}
+
+/* ===== 1.12: uzaktan kontrol ===== */
+.tile.rc-on{outline:3px solid var(--red);outline-offset:-3px}
+.tile.rc-on video{cursor:crosshair}
+.tile .tbtns button[data-a=rc].on{background:var(--red);color:#fff}
+.rc-warn{max-width:320px;text-align:center;margin-top:6px}
+#rcModal .call-btns .btn{min-width:110px}

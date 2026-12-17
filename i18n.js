@@ -140,6 +140,9 @@ const I18N_EN = {
   'Görünmez (çevrimdışı görünürsün)': 'Invisible (appear offline)', 'Sohbeti sabitle ': 'Pin conversation', 'Daha eski mesajlarda da ara': 'Also search older messages',
   'Kanallar': 'Channels', 'Üyeler': 'Members', 'Arama': 'Search', 'Yükleniyor': 'Loading', 'Bu sohbetin başlangıcı. İlk mesajı sen gönder 👋': 'This is the start of your conversation. Say hi 👋',
   'Sesli sohbettesin.': "You're in voice chat.", 'Aramada ': 'In a call', 'Fotoğraf / dosya ekle': 'Add photo / file',
+  // 1.12 uzaktan kontrol
+  'bilgisayarını kontrol etmek istiyor': 'wants to control your computer', 'İzin ver': 'Allow', '🖱️ Kontrol iste': '🖱️ Request control', '✋ Kontrolü bırak': '✋ Release control', '⏳ İzin bekleniyor…': '⏳ Waiting for permission…', 'Kontrolü bıraktın': 'You released control',
+  'İzin verirsen paylaştığın ekranda fareni ve klavyeni kullanabilir. İstediğin an ekranın üstündeki kırmızı şeritten ya da Ctrl+Shift+X ile geri alırsın.': 'If you allow, they can use your mouse and keyboard on the screen you share. Take it back any time with the red bar at the top or Ctrl+Shift+X.',
   // 1.11 sunucu şablonu
   'Sunucu menüsü': 'Server menu', 'İnsanları davet et': 'Invite people', 'Sunucu ayarları': 'Server settings', 'Kanal oluştur': 'Create channel', 'Kategori oluştur': 'Create category', 'Davet kodunu kopyala': 'Copy invite code', 'Sunucudan ayrıl': 'Leave server',
   'DAVET KODU': 'INVITE CODE', 'ARKADAŞLARIN': 'YOUR FRIENDS', 'Kopyala': 'Copy', 'Davet et': 'Invite', 'Üye': 'Member', 'Gönderildi ✓': 'Sent ✓', 'Gönderiliyor…': 'Sending…',
@@ -183,6 +186,9 @@ const I18N_EN = {
   'Hafif bulanık': 'Slight blur', 'Bulanık': 'Blur', 'Gün batımı': 'Sunset', 'Uzay': 'Space', 'Orman': 'Forest', 'Oyun odası': 'Game room', 'Sade': 'Plain', 'Kendi resmin': 'Your image',
 };
 const I18N_RX = [
+  [/^(.+) izin verdi — ekranın üzerinde fareyi ve klavyeyi kullanabilirsin$/, '$1 allowed it — you can use the mouse and keyboard on their screen'], [/^(.+) kontrol isteğini reddetti$/, '$1 declined your control request'], [/^(.+) kontrolü geri aldı$/, '$1 took back control'],
+  [/^🖱️ (.+) bilgisayarını kontrol ediyor \(durdurmak: Ctrl\+Shift\+X\)$/, '🖱️ $1 is controlling your computer (stop: Ctrl+Shift+X)'], [/^🖱️ (.+) artık bilgisayarını kontrol etmiyor$/, '🖱️ $1 is no longer controlling your computer'],
+  [/^(.+) tek bir pencere paylaşıyor; kontrol sadece tüm ekran paylaşımında çalışır\.$/, '$1 is sharing a single window; control only works with full-screen sharing.'],
   [/^(.+) sunucusuna arkadaşlarını davet et$/, 'Invite friends to $1'], [/^(\d+) üye · Sahibi: (.+?)( · Kuruluş: (.+))?$/, (m, n, o, _x, d) => `${n} members · Owner: ${o}` + (d ? ` · Created: ${d}` : '')],
   [/^seni (.+) sunucusuna davet etti$/, 'invited you to $1'], [/^(.+) sunucusuna hoş geldin! 👋$/, 'Welcome to $1! 👋'],
   [/^(.+) kanalına çağır$/, '$1 — invite to channel'], [/^seni (.+) › (.+) ses kanalına çağırıyor$/, 'is inviting you to $1 › $2'], [/^seni (.+) › (.+) ses kanalına çağırdı$/, 'invited you to $1 › $2'],

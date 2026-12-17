@@ -21,4 +21,10 @@ contextBridge.exposeInMainWorld('native', {
   checkUpdate: () => ipcRenderer.invoke('check-update'),
   updateState: () => ipcRenderer.invoke('update-state'),
   installUpdate: () => ipcRenderer.send('install-update'),
+  // uzaktan kontrol (ekranını paylaşan kişi izin verince)
+  rcStart: (displayId, name) => ipcRenderer.invoke('rc-start', displayId, name),
+  rcStop: () => ipcRenderer.send('rc-stop'),
+  rcInput: (e) => ipcRenderer.send('rc-input', e),
+  onRcStopped: (cb) => ipcRenderer.on('rc-stopped', (e, why) => cb(why)),
+  onRcLocal: (cb) => ipcRenderer.on('rc-local', () => cb()),
 });

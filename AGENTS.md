@@ -20,12 +20,14 @@ Ses ve görüntü bilgisayarlar arasında doğrudan gider (PeerJS / WebRTC). Hes
 |---|---|
 | `main.js` | Electron ana süreci: pencereler, sistem tepsisi, kısayollar, bildirimler, Google girişi, otomatik güncelleme, overlay ve köşe video penceresi, hata kaydı |
 | `preload.js` | Arayüzün kullandığı `window.native.*` köprüsü (IPC) |
-| `index.html` | Bütün ekranlar ve pencereler (tek sayfa). Betik sırası önemli: peerjs, firebase, app, chat, emoji, ui, sounds, camfx, invite, server, icons, i18n |
+| `index.html` | Bütün ekranlar ve pencereler (tek sayfa). Betik sırası önemli: peerjs, firebase, app, chat, emoji, ui, sounds, camfx, invite, server, rc, icons, i18n |
 | `style.css` | Bütün görünüm |
 | `app.js` | Ana mantık: giriş, hesap, sunucular, ses odaları (`joinRoom`, `leaveVoice`), aramalar (`startCall`, `onRing`), arkadaşlar, özel mesajlar (`openDm`, `renderDm`), Birlikte İzle (`pipSetSource`), ayarlar, kısayollar. Genel durum `st`, kalıcı ayarlar `S` (localStorage) |
 | `chat.js` | Yazı kanalları ve kategoriler (durum: `CH`) |
 | `ui.js` | Ses ekranı kişi kartları, bağlantı kalitesi, özel mesaj üst şeridi ve profil paneli, engelleme, sohbet içi arama bandı, alt kontrol çubuğu menüleri (`ddOpen`), Esc ile pencere kapatma |
 | `server.js` | Sunucu şablonu (yeni sunucunun hazır kanalları), sunucu adı menüsü, davet penceresi, sunucu ayarları, #hakkında kartı, sadece sahibin yazabildiği kanallar (`ro`) |
+| `rc.js` | Uzaktan kontrol, arayüz tarafı: Kontrol iste düğmesi, izin penceresi, fare/klavye olaylarını gönderme (`rc-*` veri kanalı mesajları) |
+| `remote.js` | Uzaktan kontrol, ana süreç: izin sonrası fare/klavyeyi Windows'ta uygular (koffi + user32.dll), kırmızı şerit, Ctrl+Shift+X ile durdurma |
 | `invite.js` | Ses kanalına arkadaş çağırma (`vinvite/` yolu, çağır menüsü, gelen çağrı penceresi) |
 | `sounds.js` | Ses panosu: sesler dosya değil, Web Audio ile üretilir. Özel sesler localStorage'da durur |
 | `camfx.js` | Kamera filtreleri ve arka plan (MediaPipe, `lib/mediapipe/`) |
@@ -82,6 +84,7 @@ test/hepsini-calistir.sh          # Linux'ta xvfb-run gerekir: apt install xvfb
 | `test19.js` | Alt kontrol çubuğu, menüler, ses panosu, kişi menüsü, kamera filtreleri ve arka plan |
 | `test20.js` | Ses kanalına çağırma (üç kişi): çağır menüsü, kabul, reddet, cevapsız, sunucuda olmayan arkadaş, engelli kişi |
 | `test21.js` | Sunucu şablonu: hazır kanallar, #hakkında kartı, sadece sahibin yazdığı kanallar, sunucu menüsü, davet penceresi, eski sunuculara eksik kanal ekleme |
+| `test22.js` | Uzaktan kontrol: Kontrol iste düğmesi (sadece tüm ekran), izin penceresi, reddet/izin ver, fare-tıklama-kaydırma-klavye iletimi, geri alma, paylaşım kapanınca ve sesten çıkınca bitme, 30 sn zaman aşımı. `OYUNSES_RC_TEST=1` ile hareketler uygulanmadan kaydedilir |
 | `rehber.js` | Test değil: her düğmeye basıp ekran görüntüsü alır (`test-output/rehber/`). `python3 test/rehber-sayfa.py` bunlardan resimli bir rehber sayfası üretir |
 
 Her test adım adım sonuç yazar. Sonunda `no errors` görünmeli; `FAIL` ya da `PAGEERROR` varsa bir şey bozulmuş demektir. Linux'ta arka plan bulanıklaştırma için grafik gerekir; `test19.js` bunu `--use-angle=swiftshader` ile sağlar.

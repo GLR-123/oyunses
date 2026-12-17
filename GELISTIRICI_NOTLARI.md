@@ -62,3 +62,10 @@ Yazılı sunucu kanalları, roller/yetkiler, bas-konuş, soundboard, profil/kapa
 - Eski sunuculara eksikler sahibi açınca bir kez eklenir (`servers/{sid}/tpl`). Silinen kanal geri gelmez; Sunucu ayarları → "Eksik standart kanalları ekle" ile geri eklenir.
 - Kanal alanı `ro: true` → sadece sunucu sahibi yazar (Firebase kuralı `chan/.../messages` içinde de var). `about: true` olan kanalın başında sunucunun Hakkında kartı görünür (`servers/{sid}/about`).
 - Davet kodu sol üstten kaldırıldı; sunucu adına tıklayınca açılan menüde. Arkadaşa özel mesajdan `sinvite` türünde "Sunucuya katıl" bağlantılı davet gider. Katılan üye #genel'e "sunucuya katıldı" mesajı bırakır.
+
+## 1.12.0 — Uzaktan kontrol
+- İzleyen, tüm ekran paylaşımının üstündeki "🖱️ Kontrol iste" ile istek yollar; paylaşan "İzin ver" derse fare/klavye hareketleri paylaşanın bilgisayarında uygulanır. Her izin tek seferlik; 30 sn cevap yoksa iptal.
+- `rc.js` (arayüz) olayları veri kanalından `rc-in` olarak yollar; konum, videodaki görüntünün gerçek alanına göre 0-1 arası. Klavye fiziksel tuş koduyla (scan code) gider, karşı tarafın klavye düzeni kullanılır.
+- `remote.js` (ana süreç) yalnızca `rc-start` sonrası çalışır; `koffi` ile `user32.dll` (SetCursorPos, mouse_event, keybd_event). Paylaşanın ekranında kırmızı şerit ve Ctrl+Shift+X ile durdurma; paylaşan fareyi oynatırsa uzaktan hareket 1,5 sn durur. Durunca basılı tuşlar bırakılır.
+- Ekran kaynağının hangi monitör olduğu `get-sources` → `displayId` ile bilinir. Tek pencere paylaşımında düğme çıkmaz (`rc` bayrağı arama metadata'sında).
+- `koffi` bağımlılığı eklendi; `asarUnpack` ile paket dışına açılır. Windows'un yönetici pencerelerine (UAC) ve Ctrl+Alt+Del ekranına uzaktan basılamaz.

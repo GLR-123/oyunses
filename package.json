@@ -1,7 +1,7 @@
 {
   "name": "oyunses",
   "productName": "OyunSes",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Oyun oynarken arkadaşınla sesli sohbet, ekran paylaşımı ve overlay",
   "main": "main.js",
   "scripts": {
@@ -12,7 +12,8 @@
   "license": "MIT",
   "repository": "https://github.com/GLR-123/oyunses",
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "koffi": "^3.5.0"
   },
   "build": {
     "appId": "com.glr123.oyunses",
@@ -30,6 +31,8 @@
       "camfx.js",
       "invite.js",
       "server.js",
+      "rc.js",
+      "remote.js",
       "icons.js",
       "i18n.js",
       "lib/**",
@@ -62,7 +65,11 @@
     ],
     "compression": "maximum",
     "afterPack": "build/afterPack.js",
-    "beforePack": "build/beforePack.js"
+    "beforePack": "build/beforePack.js",
+    "asarUnpack": [
+      "node_modules/koffi/**",
+      "node_modules/@koromix/**"
+    ]
   },
   "devDependencies": {
     "electron": "^45.6.1",

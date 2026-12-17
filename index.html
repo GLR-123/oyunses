@@ -553,6 +553,18 @@
     <div class="muted small" id="vinvHint"></div>
   </div>
 </div>
+<div id="rcModal" class="modal hidden">
+  <div class="call-card">
+    <div class="avatar call-av" id="rcAv"></div>
+    <div class="call-name" id="rcName"></div>
+    <div class="muted">bilgisayarını kontrol etmek istiyor</div>
+    <div class="muted small rc-warn">İzin verirsen paylaştığın ekranda fareni ve klavyeni kullanabilir. İstediğin an ekranın üstündeki kırmızı şeritten ya da Ctrl+Shift+X ile geri alırsın.</div>
+    <div class="call-btns">
+      <button class="btn" id="rcDeny">Reddet</button>
+      <button class="btn primary" id="rcAllow">İzin ver</button>
+    </div>
+  </div>
+</div>
 <div id="callModal" class="modal hidden">
   <div class="call-card">
     <div class="avatar call-av" id="callAv"></div>
@@ -631,6 +643,7 @@
   <script src="camfx.js"></script>
   <script src="invite.js"></script>
   <script src="server.js"></script>
+  <script src="rc.js"></script>
   <script src="icons.js"></script>
   <script src="i18n.js"></script>
 </body>
