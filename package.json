@@ -1,12 +1,14 @@
 {
   "name": "oyunses",
   "productName": "OyunSes",
-  "version": "1.12.1",
+  "version": "1.13.0",
   "description": "Oyun oynarken arkadaşınla sesli sohbet, ekran paylaşımı ve overlay",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis --x64"
+    "dist": "electron-builder --win nsis --x64",
+    "web": "node build/web.js",
+    "web:deploy": "node build/web-deploy.js"
   },
   "author": "OyunSes",
   "license": "MIT",

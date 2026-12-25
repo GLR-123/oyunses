@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/.."
 run() { if command -v xvfb-run >/dev/null; then xvfb-run -a -s "-screen 0 1400x900x24" node "$@"; else node "$@"; fi; }
 fail=0
-for t in test17 test11 test12 test14 test18 test19 test20 test21 test22; do
+for t in test17 test11 test12 test14 test18 test19 test20 test21 test22 test23; do
   rm -rf /tmp/ud*-a /tmp/ud*-b /tmp/ud*-c 2>/dev/null
   echo "=== $t"
   out=$(run "test/$t.js" 2>&1)

@@ -154,7 +154,11 @@ function makeFirebaseBackend() {
   const FB = window.FB;
   const app = FB.initializeApp(FIREBASE_CONFIG);
   // Oturum localStorage'da tutulur (Electron'da en güvenilir kalıcı depo); kapatınca açık kalır.
-  const auth = FB.initializeAuth(app, { persistence: [FB.browserLocalPersistence, FB.indexedDBLocalPersistence] });
+  const auth = FB.initializeAuth(app, window.IS_WEB
+    ? { persistence: [FB.indexedDBLocalPersistence, FB.browserLocalPersistence], popupRedirectResolver: FB.browserPopupRedirectResolver }
+    : { persistence: [FB.browserLocalPersistence, FB.indexedDBLocalPersistence] });
+  // web: yönlendirmeyle Google girişinden dönüldüyse sonucu al
+  if (window.IS_WEB) FB.getRedirectResult(auth).catch((e) => console.warn('redirect', e && e.code));
   const db = FB.getDatabase(app);
   const r = (p) => FB.ref(db, p);
   return {
@@ -162,6 +166,17 @@ function makeFirebaseBackend() {
       FB.onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid, name: u.displayName || (u.email || 'Oyuncu').split('@')[0], photo: u.photoURL || '' } : null));
     },
     async login() {
+      if (window.IS_WEB) {
+        // tarayıcı / telefon: Google'ın kendi giriş penceresi. Açılır pencere engellenirse sayfa Google'a gidip geri döner.
+        const prov = new FB.GoogleAuthProvider(); prov.setCustomParameters({ prompt: 'select_account' });
+        try { await FB.signInWithPopup(auth, prov); }
+        catch (e) {
+          if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/web-storage-unsupported'].includes(e && e.code)) return FB.signInWithRedirect(auth, prov);
+          throw e;
+        }
+        localStorage.setItem('oyunses-had-session', '1');
+        return;
+      }
       const res = await window.native.googleLogin();
       if (!res.ok) throw new Error(res.error);
       await FB.signInWithCredential(auth, FB.GoogleAuthProvider.credential(null, res.accessToken));
@@ -177,6 +192,7 @@ function makeFirebaseBackend() {
     async unlinkPassword() { await FB.unlink(auth.currentUser, 'password'); },
     async changePassword(pw) { await FB.updatePassword(auth.currentUser, pw); },
     async reauthGoogle() {
+      if (window.IS_WEB) { await FB.reauthenticateWithPopup(auth.currentUser, new FB.GoogleAuthProvider()); return; }
       const res = await window.native.googleLogin();
       if (!res.ok) throw new Error(res.error);
       await FB.reauthenticateWithCredential(auth.currentUser, FB.GoogleAuthProvider.credential(null, res.accessToken));
@@ -1020,6 +1036,7 @@ function pickSource(list) {
 
 async function toggleScreen() {
   if (st.screen) return stopShare('screen');
+  if (window.IS_WEB) return webShareScreen();
   let list = [];
   if (st.voice) { try { list = await window.native.getSources(); } catch { toast('Ekran listesi alınamadı.'); } }
   if (S.shareQuality && SHARE_Q[S.shareQuality]) $('#shareQuality').value = S.shareQuality;
@@ -1040,6 +1057,22 @@ async function toggleScreen() {
       catch (e2) { return toast('Ekran paylaşılamadı: ' + e2.message); }
     } else return toast('Ekran paylaşılamadı: ' + e.message);
   }
+  st.screen = stream;
+  const vt = stream.getVideoTracks()[0];
+  if (vt) { vt.contentHint = 'motion'; vt.onended = () => stopShare('screen'); }
+  for (const m of readyMembers()) sendStream(m.id, 'screen');
+  renderAll();
+}
+
+// tarayıcıda ekran paylaşımı: tarayıcının kendi seçim penceresi (telefonlarda yok)
+async function webShareScreen() {
+  if (!st.voice) return toast('Önce bir ses kanalına gir.');
+  if (window.IS_MOBILE || !navigator.mediaDevices.getDisplayMedia) return toast('Telefonda ekran paylaşılamaz. Başkalarının paylaştığı ekranı izleyebilirsin.');
+  let stream;
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true }); }
+  catch (e) { if (e && e.name !== 'NotAllowedError') toast('Ekran paylaşılamadı: ' + e.message); return; }
+  st.screenMeta = { full: false, displayId: '' };
+  st.shareQ = SHARE_Q['720-60'];
   st.screen = stream;
   const vt = stream.getVideoTracks()[0];
   if (vt) { vt.contentHint = 'motion'; vt.onended = () => stopShare('screen'); }
@@ -1196,6 +1229,7 @@ function ovDoc() { return st.ov && !st.ov.closed ? st.ov.document : null; }
 function ovEl(id) { const d = ovDoc(); return d ? d.getElementById(id) : null; }
 
 function openOverlay() {
+  if (window.IS_WEB) return; // tarayıcıda oyun üstü pencere yok
   const w = window.open('about:blank', 'oyunses-overlay');
   if (!w) return;
   st.ov = w;
@@ -1285,6 +1319,7 @@ function pipDoc() { return st.pipWin && !st.pipWin.closed ? st.pipWin.document :
 function pipEl(id) { const d = pipDoc(); return d ? d.getElementById(id) : null; }
 
 function openPip() {
+  if (window.IS_WEB) return; // tarayıcıda köşe video penceresi yok
   if (pipDoc() && pipEl('v')) return;
   const w = window.open('about:blank', 'oyunses-pip');
   if (!w) return;

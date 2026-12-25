@@ -75,3 +75,11 @@ Yazılı sunucu kanalları, roller/yetkiler, bas-konuş, soundboard, profil/kapa
 - Windows tuşu ve PrintScreen artık gönderilmiyor. İzleyen taraf basılı tuşları takip eder; fare ekrandan çıkınca, pencere odağı gidince ya da kontrol bitince hepsini bırakır. Bırakma olayı fare dışarıdayken de gönderilir.
 - İzleyen taraf 400 ms'de bir basılı tuş listesini (`kh`) yollar; paylaşan taraf listede olmayanı bırakır, 1,5 sn hiçbir şey gelmezse kendisi bırakır. Kontrol bitince bu oturumda basılmış Shift/Ctrl/Alt bir kez daha bırakılır.
 - Kırmızı şerit küçük bir "🖱️ X kontrol ediyor · Durdur" hapına dönüştü ve `setContentProtection` ile paylaşılan görüntüye girmiyor.
+
+## 1.13.0 — Web ve telefon sürümü
+- Adres: https://glr-123.github.io/oyunses/ (GitHub Pages, `gh-pages` dalı). Firebase Authentication → Yetkili alan adlarına `glr-123.github.io` eklendi.
+- `build/web.js` masaüstü arayüz dosyalarını + `web.js` + `web/` içeriğini `dist-web/`e kopyalar, index.html'e manifest/simge etiketlerini ve web katmanını ekler, CSP'ye Google giriş adreslerini ekler. `npm run web:deploy` yayınlar.
+- Web'de Google girişi `signInWithPopup` (engellenirse `signInWithRedirect`); kullanıcı adı + şifre her yerde çalışır. `lib/firebase.js` bu fonksiyonlarla yeniden derlendi (`npx esbuild src/fb-entry.js --bundle --minify --format=iife --outfile=lib/firebase.js`).
+- Tarayıcıda yok: overlay, köşe video penceresi, kısayollar, uzaktan kontrol uygulama (izlemek ve kontrol istemek var), otomatik güncelleme. Telefonda ekran paylaşımı yok; bilgisayar tarayıcısında `getDisplayMedia` ile var.
+- Dar ekran (≤760px): ☰ ile soldan sunucu/kanal menüsü, 👥 ile sağdan üyeler, kenardan kaydırma, mesaja dokununca düğmeler, alttan açılan pencereler, iPhone güvenli alan boşlukları.
+- Uygulama kapalıyken telefona bildirim (push) henüz yok; açıkken bildirim gösterilir.

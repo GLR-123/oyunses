@@ -333,14 +333,16 @@ async function camMenu(anchor) {
 }
 function moreMenu(anchor) {
   ddOpenLive(anchor, () => [
-    { label: 'Oyun üstü pencere (overlay)', sub: 'Konuşanları oyunun köşesinde göster', check: !!st.ovVisible, keep: true, onClick: () => toggleOverlay() },
-    { label: 'Overlay\'i taşı / boyutlandır', check: !!st.ovEdit, keep: true, onClick: () => toggleEdit() },
-    { sep: 1 },
+    ...(window.IS_WEB ? [] : [
+      { label: 'Oyun üstü pencere (overlay)', sub: 'Konuşanları oyunun köşesinde göster', check: !!st.ovVisible, keep: true, onClick: () => toggleOverlay() },
+      { label: 'Overlay\'i taşı / boyutlandır', check: !!st.ovEdit, keep: true, onClick: () => toggleEdit() },
+      { sep: 1 },
+    ]),
     { label: 'Kanal sohbetini göster', check: document.body.classList.contains('chat-open'), keep: true, onClick: toggleChat },
     { label: 'Tam ekran', icon: 'full', onClick: () => toggleFullscreen(document.querySelector('.content')) },
     { sep: 1 },
     { label: 'Ses ve görüntü ayarları', icon: 'gear', onClick: () => openSettings('voice') },
-    { label: 'Kısayollar', arrow: 1, onClick: () => openSettings('keys') },
+    ...(window.IS_WEB ? [] : [{ label: 'Kısayollar', arrow: 1, onClick: () => openSettings('keys') }]),
   ], { right: true });
 }
 function cardMenu(anchor, pid) {
@@ -409,4 +411,37 @@ document.addEventListener('keydown', (e) => {
   if (m.id === 'fxModal') return closeVideoFx();
   const btn = [...m.querySelectorAll('button')].find((b) => /Cancel$|Close$|close$|^setClose$/.test(b.id) || /^(İptal|Kapat|Vazgeç|Boş ver|✕)$/.test(b.textContent.trim()));
   if (btn) btn.click(); else m.classList.add('hidden');
+});
+
+// ---------- telefon: soldan açılan menü ve sağdan açılan üye listesi ----------
+function mNarrow() { return matchMedia('(max-width:760px)').matches; }
+function mClose() { document.body.classList.remove('m-drawer', 'm-members'); }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-m]');
+  if (b) { e.stopPropagation(); const cls = b.dataset.m === 'nav' ? 'm-drawer' : 'm-members'; const on = !document.body.classList.contains(cls); mClose(); if (on) document.body.classList.add(cls); return; }
+  if (e.target.id === 'mScrim') return mClose();
+  // menüden bir kanal, sohbet ya da arkadaşlar seçilince menü kapanır
+  if (mNarrow() && document.body.classList.contains('m-drawer') && e.target.closest('.sidebar .chan-row, .sidebar .dm-item, .sidebar #friendsItem, .sidebar .home-item, .sidebar .vb-sub')) setTimeout(mClose, 60);
+}, true);
+// parmakla sola kaydırınca menü kapanır, ekranın sol kenarından sağa kaydırınca açılır
+(function mSwipe() {
+  let sx = 0, sy = 0, t0 = 0;
+  document.addEventListener('touchstart', (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; t0 = Date.now(); }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (!mNarrow() || Date.now() - t0 > 600) return;
+    const t = e.changedTouches[0]; const dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
+    const b = document.body.classList;
+    if (dx < 0 && b.contains('m-drawer')) mClose();
+    else if (dx > 0 && b.contains('m-members')) mClose();
+    else if (dx > 0 && sx < 28 && !b.contains('m-drawer')) b.add('m-drawer');
+  }, { passive: true });
+})();
+// telefon: mesaja dokununca düğmeleri (tepki, yanıtla, …) aç/kapat
+document.addEventListener('click', (e) => {
+  if (!mNarrow()) return;
+  if (e.target.closest('.cm .tools, a, button, img, video, .react, .reply-quote')) return;
+  const cm = e.target.closest('.cm');
+  document.querySelectorAll('.cm.tap').forEach((x) => { if (x !== cm) x.classList.remove('tap'); });
+  if (cm) cm.classList.toggle('tap');
 });

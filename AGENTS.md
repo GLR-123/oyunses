@@ -5,7 +5,7 @@ Proje sahibi Türkçe konuşuyor; ona Türkçe ve teknik terimleri açıklayarak
 
 ## Proje ne?
 
-OyunSes, iki arkadaşın oyun oynarken kullandığı, Discord benzeri bir **Windows masaüstü uygulaması** (Electron).
+OyunSes, iki arkadaşın oyun oynarken kullandığı, Discord benzeri bir **Windows masaüstü uygulaması** (Electron). Aynı arayüzün **web / telefon sürümü** de var: https://glr-123.github.io/oyunses/ (telefonda "Ana ekrana ekle" ile uygulama gibi açılır).
 - Sunucular, yazı kanalları (mesaj, resim, tepki, yanıt, dizi, sabitleme, arama), ses kanalları
 - Arkadaşlar, özel mesajlar, sesli/görüntülü arama, engelleme
 - Ekran paylaşımı, kamera (filtre ve arka plan bulanıklaştırma), ses panosu
@@ -34,6 +34,9 @@ Ses ve görüntü bilgisayarlar arasında doğrudan gider (PeerJS / WebRTC). Hes
 | `emoji.js` | Emoji seçici |
 | `icons.js` | SVG simgeler (`data-icon="ad"`) |
 | `i18n.js` | İngilizce çeviri sözlüğü. Arayüz Türkçe yazılır, yazılar ekranda çevrilir. Yeni bir yazı eklersen İngilizcesini `I18N_EN` sözlüğüne de ekle |
+| `web.js` | Sadece web paketinde: tarayıcıda `window.native` yerine geçer (bildirim, Google girişi açılır pencereyle, kısayol/overlay/uzaktan kontrol yok). `window.IS_WEB`, `window.IS_MOBILE` |
+| `web/` | Web paketine giren ek dosyalar: `manifest.webmanifest`, `sw.js` (service worker), simgeler |
+| `build/web.js`, `build/web-deploy.js` | Web paketini `dist-web/`e üretir; `gh-pages` dalına gönderir (GitHub Pages yayınlar) |
 | `lib/` | Paketlenmiş kütüphaneler. `lib/firebase.js`, `src/fb-entry.js` dosyasından esbuild ile üretilir |
 | `firebase-database-rules.json` | Firebase Realtime Database kuralları (kopya). Gerçek kurallar Firebase konsolunda; değişirse proje sahibine söyle |
 | `build/` | Derleme kancaları (`beforePack.js`, `afterPack.js`) |
@@ -62,6 +65,8 @@ Ses ve görüntü bilgisayarlar arasında doğrudan gider (PeerJS / WebRTC). Hes
 4. Testleri çalıştır (aşağıda).
 5. Değişikliği bir Pull Request olarak aç (ya da proje sahibi izin verdiyse doğrudan `main`'e gönder). Birleşince yayın kendiliğinden başlar. İlerlemeyi GitHub'da Actions sekmesinden görebilirsin.
 
+6. **Web / telefon sürümünü de güncelle:** `npm run web:deploy` (dist-web üretir ve `gh-pages` dalına gönderir; GitHub Pages birkaç dakikada yayınlar). Telefonu bozmamak için dar ekran düzeni `style.css` sonundaki `@media (max-width:760px)` bölümündedir; tarayıcıda olmayan Electron özelliklerini `if (window.IS_WEB)` ile koru.
+
 Commit mesajları Türkçe ve kısa olsun, sürümle başlasın: `1.9.4: ayarlara mesaj sesi seçimi eklendi`
 
 ## Testler
@@ -85,6 +90,7 @@ test/hepsini-calistir.sh          # Linux'ta xvfb-run gerekir: apt install xvfb
 | `test20.js` | Ses kanalına çağırma (üç kişi): çağır menüsü, kabul, reddet, cevapsız, sunucuda olmayan arkadaş, engelli kişi |
 | `test21.js` | Sunucu şablonu: hazır kanallar, #hakkında kartı, sadece sahibin yazdığı kanallar, sunucu menüsü, davet penceresi, eski sunuculara eksik kanal ekleme |
 | `test22.js` | Uzaktan kontrol: Kontrol iste düğmesi (sadece tüm ekran), izin penceresi, reddet/izin ver, fare-tıklama-kaydırma-klavye iletimi, geri alma, paylaşım kapanınca ve sesten çıkınca bitme, 30 sn zaman aşımı. `OYUNSES_RC_TEST=1` ile hareketler uygulanmadan kaydedilir |
+| `test23.js` | Web / telefon sürümü: web paketini üretip yerel sunucuda telefon boyutunda açar; giriş, soldan açılan menü, mesaj, ses kanalı, kamera, özel mesaj — bilgisayardaki uygulamayla birlikte |
 | `rehber.js` | Test değil: her düğmeye basıp ekran görüntüsü alır (`test-output/rehber/`). `python3 test/rehber-sayfa.py` bunlardan resimli bir rehber sayfası üretir |
 
 Her test adım adım sonuç yazar. Sonunda `no errors` görünmeli; `FAIL` ya da `PAGEERROR` varsa bir şey bozulmuş demektir. Linux'ta arka plan bulanıklaştırma için grafik gerekir; `test19.js` bunu `--use-angle=swiftshader` ile sağlar.

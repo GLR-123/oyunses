@@ -2,6 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval' https://*.firebasedatabase.app https://*.firebaseio.com; style-src 'self' 'unsafe-inline'; connect-src * ws: wss: blob: data:; media-src * blob: data: mediastream:; img-src * data: blob:; frame-src https://*.firebaseapp.com https://*.firebasedatabase.app https://www.youtube.com https://www.youtube-nocookie.com">
 <title>OyunSes</title>
 <link rel="stylesheet" href="style.css">
@@ -59,6 +60,7 @@
 
 <!-- ANA EKRAN -->
 <div id="app" class="screen hidden">
+  <div class="m-scrim" id="mScrim"></div>
   <nav class="rail">
     <button id="homeBtn" class="rail-btn home" title="Arkadaşlar ve özel mesajlar">💬<span id="homeBadge" class="rail-badge hidden"></span></button>
     <div class="rail-sep"></div>
@@ -128,6 +130,7 @@
 
   <main class="content">
     <div class="topbar">
+      <button class="icon-btn m-only m-nav" data-m="nav" title="Menü" aria-label="Menü">☰</button>
       <span id="chanTitle">OyunSes</span>
       <div class="text-tools hidden" id="textTools">
         <button class="icon-btn" id="pinsBtn" title="Sabitlenmiş mesajlar">📌</button>
@@ -136,6 +139,7 @@
       </div>
       <span class="update hidden" id="updateBar">Güncelleme hazır <button class="btn small primary" id="updNow">Kur</button></span>
       <span class="hint" id="hotkeyHint"></span>
+      <button class="icon-btn m-only" data-m="members" title="Üyeler" aria-label="Üyeler">👥</button>
     </div>
 
     <div id="stage">
@@ -224,6 +228,7 @@
 
   <section id="homePanel" class="home-panel hidden">
     <div class="topbar">
+      <button class="icon-btn m-only m-nav" data-m="nav" title="Menü" aria-label="Menü">☰</button>
       <span id="homeTitle">👥 Arkadaşlar</span>
       <div class="dm-actions hidden" id="dmActions">
         <button class="icon-btn" id="dmCallBtn" title="Sesli ara">📞</button>
