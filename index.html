@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval' https://apis.google.com https://www.gstatic.com https://*.firebasedatabase.app https://*.firebaseio.com; style-src 'self' 'unsafe-inline'; connect-src * ws: wss: blob: data:; media-src * blob: data: mediastream:; img-src * data: blob:; frame-src https://*.firebaseapp.com https://accounts.google.com https://*.google.com https://*.firebasedatabase.app https://www.youtube.com https://www.youtube-nocookie.com">
+<title>OyunSes</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1e1f22">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="OyunSes">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+</head>
+<body>
+
+<!-- HESABI TAMAMLA (ilk Google girişinden sonra) -->
+<div id="setup" class="screen hidden setup-bg">
+  <div class="join-card">
+    <div class="avatar big-av center-av" id="setupAv"></div>
+    <h1 id="setupTitle">Hesabını tamamla</h1>
+    <p class="muted center" id="setupSub">Google hesabınla kaydın oluştu. Bir kullanıcı adı ve şifre belirle; sonra ister Google ile ister kullanıcı adı ve şifrenle aynı hesaba girersin.</p>
+    <label>Kullanıcı adı</label>
+    <div class="uname-row"><span>@</span><input id="setupUser" maxlength="20" spellcheck="false" autocomplete="username"></div>
+    <div class="hint-line" id="setupUserHint">3-20 karakter: küçük harf, rakam, nokta, alt çizgi.</div>
+    <label>Şifre</label>
+    <input id="setupPass" type="password" maxlength="64" autocomplete="new-password" placeholder="En az 8 karakter">
+    <label>Şifre (tekrar)</label>
+    <input id="setupPass2" type="password" maxlength="64" autocomplete="new-password">
+    <button id="setupBtn" class="btn primary big">Hesabımı oluştur</button>
+    <div id="setupError" class="error"></div>
+    <button id="setupLogout" class="link-btn">Farklı bir Google hesabıyla gir</button>
+  </div>
+</div>
+
+<div id="splash" class="screen splash">
+  <div class="logo">🎮</div>
+  <div class="muted" id="splashText">Yükleniyor…</div>
+  <div class="splash-err hidden" id="splashErr"></div>
+  <div class="splash-btns hidden" id="splashBtns">
+    <button class="btn primary" id="splashRetry">Tekrar dene</button>
+    <button class="btn" id="splashLogout">Çıkış yap</button>
+  </div>
+</div>
+
+<!-- GİRİŞ -->
+<div id="login" class="screen hidden">
+  <div class="join-card">
+    <div class="logo">🎮</div>
+    <h1>OyunSes</h1>
+    <p class="muted">Arkadaşınla oyundan çıkmadan konuş.</p>
+    <button id="googleBtn" class="btn google big"><span class="g">G</span> Google ile giriş yap</button>
+    <p class="muted small center">İlk kez mi geliyorsun? Google ile giriş yap; hesabın otomatik oluşur.</p>
+    <div class="or"><span>veya kullanıcı adınla gir</span></div>
+    <label>Kullanıcı adı</label>
+    <input id="loginUser" maxlength="20" autocomplete="username" placeholder="örn. emre.guler" spellcheck="false">
+    <label>Şifre</label>
+    <input id="loginPass" type="password" maxlength="64" autocomplete="current-password" placeholder="••••••••">
+    <button id="passLoginBtn" class="btn primary big">Giriş yap</button>
+    <p class="muted small center">Şifreni unuttuysan Google ile gir, Ayarlar &gt; Hesabım'dan yenisini belirle.</p>
+    <div id="loginError" class="error"></div>
+    <p class="muted small center" id="joinVer"></p>
+  </div>
+</div>
+
+<!-- ANA EKRAN -->
+<div id="app" class="screen hidden">
+  <div class="m-scrim" id="mScrim"></div>
+  <nav class="rail">
+    <button id="homeBtn" class="rail-btn home" title="Arkadaşlar ve özel mesajlar">💬<span id="homeBadge" class="rail-badge hidden"></span></button>
+    <div class="rail-sep"></div>
+    <div id="serverList"></div>
+    <button id="addServerBtn" class="rail-btn add" title="Sunucu oluştur veya katıl">+</button>
+  </nav>
+
+  <aside class="sidebar">
+    <div id="homeSide" class="home-side hidden">
+      <div class="server-head"><input id="dmFind" class="find-input" placeholder="Sohbet bul ya da başlat" spellcheck="false"></div>
+      <div class="channels">
+        <div class="side-item" id="friendsItem">👥 Arkadaşlar <span id="reqBadge" class="count hidden"></span></div>
+        <div class="side-item" id="savedItem">⭐ İşaretler</div>
+        <div class="channel-title"><span>ÖZEL MESAJLAR</span></div>
+        <div id="dmList"></div>
+        <div id="noDm" class="muted small pad">Henüz mesaj yok. Bir arkadaşına ya da sunucudaki birine tıklayıp mesaj gönder.</div>
+      </div>
+    </div>
+    <div id="serverSide" class="server-side">
+    <div class="server-head" id="serverHead" title="Sunucu menüsü">
+      <div class="sh-text">
+        <div class="server-name" id="serverName">Sunucu yok</div>
+        <div class="room-code hidden" id="inviteBox" hidden><b id="inviteCode"></b></div>
+      </div>
+      <span class="sh-caret" aria-hidden="true">⌄</span>
+      <span id="connDot" class="dot wait" title="Bağlantı"></span>
+    </div>
+
+    <div class="channels">
+      <div class="channel-title"><span>KANALLAR</span><button id="addChannelBtn" class="mini" title="Kanal ya da kategori ekle">+</button></div>
+      <div id="channelList"></div>
+      <div id="noServer" class="muted small pad hidden">Soldaki <b>+</b> ile bir sunucu oluştur ya da arkadaşının davet koduyla katıl.</div>
+    </div>
+    </div>
+
+    <div id="voiceBar" class="voice-bar hidden">
+      <div class="vb-top">
+        <div class="vb-left">
+          <div class="vb-title"><span id="vbSignal" class="signal" title="Bağlantı kalitesi ölçülüyor…"><i></i><i></i><i></i></span><span>Ses Bağlantısı</span></div>
+          <div class="vb-sub" id="vbChannel"></div>
+        </div>
+        <button id="vbNoise" class="ib" data-icon="wave" title="Gürültü engelleme"></button>
+        <button id="vbLeave" class="ib" data-icon="hangup" title="Bağlantıyı kes"></button>
+      </div>
+      <div class="vb-row">
+        <button id="vbCam" class="vb-btn" data-icon="cam" title="Kamera"></button>
+        <button id="vbScreen" class="vb-btn" data-icon="screen" title="Ekran paylaş"></button>
+        <button id="vbSb" class="vb-btn" data-icon="soundboard" data-sb-anchor="1" title="Ses panosu"></button>
+      </div>
+    </div>
+
+    <div class="user-panel">
+      <div class="me" id="meBox" title="Durumunu değiştir">
+        <div class="avatar" id="meAvatar"></div>
+        <div class="me-text">
+          <div class="me-name" id="meName"></div>
+          <div class="me-status" id="meStatus">Çevrimiçi</div>
+        </div>
+      </div>
+      <div class="icons">
+        <span class="ib-group"><button id="muteBtn" class="ib" data-icon="mic" title="Mikrofon aç / kapa"></button><button id="micCaret" class="ib caret" data-icon="caret" title="Ses ayarları"></button></span>
+        <span class="ib-group"><button id="deafBtn" class="ib" data-icon="head" title="Sesi kapat / aç"></button><button id="spkCaret" class="ib caret" data-icon="caret" title="Çıkış aygıtı"></button></span>
+        <button id="settingsBtn" class="ib" data-icon="gear" title="Ayarlar"></button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="content">
+    <div class="topbar">
+      <button class="icon-btn m-only m-nav" data-m="nav" title="Menü" aria-label="Menü">☰</button>
+      <span id="chanTitle">OyunSes</span>
+      <div class="text-tools hidden" id="textTools">
+        <button class="icon-btn" id="pinsBtn" title="Sabitlenmiş mesajlar">📌</button>
+        <button class="icon-btn" id="galleryBtn" title="Medya galerisi">🖼️</button>
+        <input id="searchInput" class="search-input" placeholder="Bu kanalda ara" spellcheck="false">
+      </div>
+      <span class="update hidden" id="updateBar">Güncelleme hazır <button class="btn small primary" id="updNow">Kur</button></span>
+      <span class="hint" id="hotkeyHint"></span>
+      <button class="icon-btn m-only" data-m="members" title="Üyeler" aria-label="Üyeler">👥</button>
+    </div>
+
+    <div id="stage">
+      <div id="emptyStage" class="empty">
+        <div class="big-emoji">🎧</div>
+        <div id="emptyText">Soldan bir ses kanalına tıkla, sese gir.</div>
+        <div class="muted small" id="emptySub">Kanaldayken oyuna dönebilirsin; kısayollarla mikrofonunu açıp kapatırsın.</div>
+      </div>
+      <div id="tiles" class="tiles"></div>
+      <div id="people" class="people hidden"></div>
+    </div>
+
+    <section id="textView" class="text-view hidden">
+      <div id="msgList" class="msg-list"></div>
+      <div class="composer-wrap">
+        <div id="mentionBox" class="mention-box hidden"></div>
+        <div id="replyBar" class="reply-bar hidden"><span id="replyText"></span><button class="mini" id="replyCancel" title="Vazgeç">✕</button></div>
+        <div id="attachBar" class="attach-bar hidden"></div>
+        <div class="composer">
+          <button class="comp-btn" id="attachBtn" title="Fotoğraf / dosya ekle (en fazla 1 MB, fotoğraflar otomatik küçültülür)">＋</button>
+          <textarea id="msgInput" rows="1" maxlength="2000" placeholder="Mesaj gönder"></textarea>
+          <button class="comp-btn" id="emojiBtn" title="Emoji">😀</button>
+        </div>
+        <div id="emojiPick" class="emoji-pick hidden"></div>
+        <div id="chanTyping" class="typing"></div>
+      </div>
+      <input type="file" id="chatFile" multiple hidden>
+    </section>
+
+    <div id="pipPanel" class="pip-panel hidden">
+      <span class="pip-src" id="pipTitle">Birlikte İzle</span>
+      <button class="btn small" id="pipBack" title="10 sn geri">⏪</button>
+      <button class="btn small" id="pipPlay" title="Oynat / durdur">▶</button>
+      <button class="btn small" id="pipFwd" title="10 sn ileri">⏩</button>
+      <span id="pipTime" class="mono">0:00</span>
+      <input type="range" id="pipSeek" min="0" max="1000" value="0">
+      <span id="pipDur" class="mono">0:00</span>
+      <span title="Ses">🔉</span><input type="range" id="pipVol" min="0" max="100" value="80" style="width:70px">
+      <label class="chk" title="Aynı ses kanalında ya da aramadaysanız oynat/durdur/sar ikinizde aynı anda olur"><input type="checkbox" id="pipSync" checked> Senkron</label>
+      <span class="pip-sep"></span>
+      <button class="btn small" id="pipSmaller" title="Küçült">－</button>
+      <button class="btn small" id="pipBigger" title="Büyüt">＋</button>
+      <button class="btn small" id="pipEditBtn" title="Taşı / boyutlandır">✋</button>
+      <button class="btn small" id="pipHideBtn" title="Gizle / göster">👁</button>
+      <button class="btn small danger" id="pipClose" title="Kapat">✕</button>
+    </div>
+    <div id="pipAsk" class="pip-ask hidden"><span id="pipAskText"></span> <button class="btn small primary" id="pipAskBtn">Dosyayı seç</button> <button class="btn small" id="pipAskNo">Boş ver</button></div>
+
+    <div class="controls" id="controls">
+      <div class="cgroup voice-only">
+        <button id="ctlMic" class="cb" data-icon="mic" title="Mikrofon aç / kapa"></button><button id="ctlMicCaret" class="cb caret" data-icon="caret" title="Ses ayarları"></button>
+      </div>
+      <div class="cgroup voice-only">
+        <button id="camBtn" class="cb" data-icon="cam" title="Kamera"></button><button id="camCaret" class="cb caret" data-icon="caret" title="Kamera ayarları ve filtreler"></button>
+      </div>
+      <div class="cgroup">
+        <button id="screenBtn" class="cb" data-icon="screen" title="Ekran paylaş / Birlikte İzle"><span hidden>Ekran</span></button>
+        <button id="inviteBtn" class="cb voice-only" data-icon="invite" title="Ses kanalına arkadaş çağır"></button>
+        <button id="sbBtn" class="cb voice-only" data-icon="soundboard" data-sb-anchor="1" title="Ses panosu"></button>
+        <button id="moreBtn" class="cb" data-icon="more" title="Diğer seçenekler"></button>
+      </div>
+      <button id="leaveBtn" class="cb hang voice-only" data-icon="hangup" title="Bağlantıyı kes"></button>
+      <div class="ccorner">
+        <button id="chatToggle" class="ib voice-only" data-icon="chat" title="Kanal sohbetini göster / gizle"><i class="cdot hidden" id="chatDot"></i></button>
+        <button id="stageFull" class="ib" data-icon="full" title="Tam ekran"></button>
+      </div>
+      <button id="overlayBtn" class="hidden on"></button><button id="editOvBtn" class="hidden"></button><button id="ctlDeaf" class="hidden"></button>
+      <input type="file" id="movieFile" accept="video/*,.mkv" hidden>
+    </div>
+
+    <div class="chat voice-only-block" id="chatBox">
+      <div id="chatLog" class="chat-log"></div>
+      <input id="chatInput" placeholder="Kanala mesaj yaz (Enter)..." maxlength="300">
+    </div>
+  </main>
+
+  <aside id="sidePanel" class="side-panel hidden">
+    <div class="side-head"><span id="sideTitle"></span><button class="mini" id="sideClose" title="Kapat">✕</button></div>
+    <div id="sideBody" class="side-body"></div>
+    <div id="threadComposer" class="thread-composer hidden"><textarea id="threadInput" rows="1" maxlength="2000" placeholder="Diziye yanıt yaz"></textarea></div>
+  </aside>
+
+  <aside id="memberPanel" class="members">
+    <div id="memberList2"></div>
+  </aside>
+
+  <section id="homePanel" class="home-panel hidden">
+    <div class="topbar">
+      <button class="icon-btn m-only m-nav" data-m="nav" title="Menü" aria-label="Menü">☰</button>
+      <span id="homeTitle">👥 Arkadaşlar</span>
+      <div class="dm-actions hidden" id="dmActions">
+        <button class="icon-btn" id="dmCallBtn" title="Sesli ara">📞</button>
+        <button class="icon-btn" id="dmVideoBtn" title="Görüntülü ara">🎥</button>
+        <button class="icon-btn" id="dmPinBtn" title="Sohbeti sabitle">📌</button>
+        <button class="icon-btn" id="dmProfileBtn" title="Kullanıcı profilini göster / gizle">👤</button>
+        <input id="dmSearch" class="search-input" placeholder="Bu sohbette ara" spellcheck="false">
+      </div>
+      <div class="tabs" id="friendTabs">
+        <button data-ft="online" class="tab sel">Çevrimiçi</button>
+        <button data-ft="all" class="tab">Tümü</button>
+        <button data-ft="pending" class="tab">Bekleyen <span id="reqBadge2" class="count hidden"></span></button>
+      </div>
+    </div>
+    <div id="friendsView" class="friends-view">
+      <div class="add-friend">
+        <div class="acc-label">ARKADAŞ EKLE</div>
+        <div class="row"><input id="addFriendUser" maxlength="21" placeholder="Kullanıcı adıyla ekle, örn. ali.yilmaz" spellcheck="false"><button class="btn primary" id="addFriendBtn">İstek gönder</button></div>
+        <div class="hint-line" id="addFriendHint">Sunucudaki üye listesinden kişiye tıklayarak da ekleyebilirsin.</div>
+      </div>
+      <div id="friendList"></div>
+    </div>
+    <div id="savedView" class="saved-view hidden"><div id="savedMessages"></div></div>
+    <div id="dmView" class="dm-view hidden">
+      <div class="dm-main">
+        <div id="dmCallBanner" class="call-banner hidden"></div>
+        <div id="dmInfo" class="dm-info"></div>
+        <div id="dmLog" class="dm-log"></div>
+        <div class="dm-input">
+          <div class="composer"><input id="dmInput" maxlength="1000" placeholder="Mesaj yaz (Enter)"><button class="comp-btn" id="dmEmojiBtn" title="Emoji">😀</button></div>
+          <div id="typingText" class="typing"></div>
+        </div>
+      </div>
+      <aside id="dmProfile" class="dm-profile"></aside>
+    </div>
+  </section>
+</div>
+
+<!-- SUNUCU EKLE -->
+<div id="serverModal" class="modal hidden">
+  <div class="modal-card">
+    <h2>Sunucu</h2>
+    <h3>Yeni sunucu oluştur</h3>
+    <div class="row"><input id="newServerName" maxlength="30" placeholder="örn. Bizim Ekip"><button class="btn primary" id="createServerBtn">Oluştur</button></div>
+    <textarea id="newServerAbout" maxlength="500" rows="2" class="about-input" placeholder="Hakkında (isteğe bağlı) — örn. Akşamları Valorant ve GTA"></textarea>
+    <div class="muted small">Sunucu şu kanallarla açılır: BİLGİ (#hakkında, #duyurular), METİN KANALLARI (#genel), SES KANALLARI (Genel). Sonra istediğin kadar ekleyebilirsin.</div>
+    <h3>Arkadaşının sunucusuna katıl</h3>
+    <div class="row"><input id="joinCode" maxlength="8" placeholder="Davet kodu" style="text-transform:uppercase"><button class="btn" id="joinServerBtn">Katıl</button></div>
+    <div id="serverError" class="error"></div>
+    <div class="modal-foot"><button class="btn" id="serverCancel">Kapat</button></div>
+  </div>
+</div>
+
+<!-- SUNUCUYA DAVET -->
+<div id="sinvModal" class="modal hidden">
+  <div class="modal-card small-card">
+    <h2 id="sinvTitle">Arkadaşlarını davet et</h2>
+    <div class="muted small" id="sinvAbout"></div>
+    <h3>DAVET KODU</h3>
+    <div class="sinv-code"><b id="sinvCode"></b><button class="btn primary" id="sinvCopy">Kopyala</button></div>
+    <h3>ARKADAŞLARIN</h3>
+    <div id="sinvList" class="sinv-list"></div>
+    <div class="modal-foot"><button class="btn" id="sinvClose">Kapat</button></div>
+  </div>
+</div>
+
+<!-- SUNUCU AYARLARI -->
+<div id="ssModal" class="modal hidden">
+  <div class="modal-card small-card">
+    <h2>Sunucu ayarları</h2>
+    <h3>SUNUCU ADI</h3>
+    <input id="ssName" maxlength="30">
+    <h3>HAKKINDA</h3>
+    <textarea id="ssAbout" maxlength="500" rows="4" class="about-input" placeholder="Sunucunu kısaca anlat"></textarea>
+    <div class="muted small">Bu yazı #hakkında kanalının başında ve davet penceresinde görünür.</div>
+    <h3>STANDART KANALLAR</h3>
+    <button class="btn small" id="ssTpl">Eksik standart kanalları ekle</button>
+    <div class="muted small">#hakkında, #duyurular, #genel ve Genel ses kanalından silinmiş olanları geri ekler; var olanlara dokunmaz.</div>
+    <input type="hidden" id="ssSid">
+    <div class="modal-foot"><button class="btn" id="ssCancel">Vazgeç</button><button class="btn primary" id="ssSave">Kaydet</button></div>
+  </div>
+</div>
+
+<!-- KANAL EKLE -->
+<div id="channelModal" class="modal hidden">
+  <div class="modal-card small-card">
+    <h2 id="chModalTitle">Kanal oluştur</h2>
+    <div class="ch-types" id="chTypeBox">
+      <label class="ch-type"><input type="radio" name="chType" value="text" checked><b># Yazı</b><span>Mesaj, resim, dosya, tepki</span></label>
+      <label class="ch-type"><input type="radio" name="chType" value="voice"><b>🔊 Ses</b><span>Sesli sohbet, ekran paylaşımı</span></label>
+    </div>
+    <label class="fl">Kanal adı</label>
+    <input id="newChannelName" maxlength="24" placeholder="örn. genel ya da Farming" style="width:100%">
+    <label class="fl">Kategori</label>
+    <select id="newChannelCat" style="width:100%"></select>
+    <div class="modal-foot"><button class="btn" id="channelCancel">İptal</button><button class="btn primary" id="channelCreate">Oluştur</button></div>
+    <h3>Yeni kategori</h3>
+    <div class="row"><input id="newCatName" maxlength="24" placeholder="örn. OYUNLAR"><button class="btn" id="catCreate">Kategori ekle</button></div>
+  </div>
+</div>
+
+<!-- RESİM BÜYÜTME -->
+<div id="lightbox" class="lightbox hidden"><img id="lightboxImg" alt=""><div class="muted small">Kapatmak için tıkla ya da Esc</div></div>
+
+<!-- EKRAN SEÇİCİ -->
+<div id="picker" class="modal hidden">
+  <div class="modal-card wide">
+    <div class="pick-head"><h2>Ne paylaşılsın?</h2><button class="pick-watch" id="pickWatch" title="Film ya da YouTube'u oyunun köşesinde küçük pencerede aç">🎬 Birlikte İzle</button></div>
+    <div id="pickNote" class="muted small hidden"></div>
+    <div id="sourceList" class="sources"></div>
+    <div class="modal-foot">
+      <label class="chk"><input type="checkbox" id="shareAudio"> Bilgisayar sesini de paylaş</label>
+      <select id="shareQuality">
+        <option value="720-60">720p 60 FPS (önerilen, akıcı)</option>
+        <option value="1080-60">1080p 60 FPS (en iyi, hızlı internet ister)</option>
+        <option value="1080-30">1080p 30 FPS (net yazı)</option>
+        <option value="720-30">720p 30 FPS</option>
+        <option value="480-30">480p 30 FPS (yavaş internet)</option>
+      </select>
+      <button class="btn" id="pickerCancel">İptal</button>
+    </div>
+  </div>
+</div>
+
+<!-- AYARLAR -->
+<div id="settings" class="modal hidden">
+  <div class="settings-card">
+    <nav class="set-nav">
+      <div class="set-nav-title">AYARLAR</div>
+      <button data-tab="account" class="set-tab sel">👤 Hesabım</button>
+      <button data-tab="voice" class="set-tab">🎤 Ses ve görüntü</button>
+      <button data-tab="privacy" class="set-tab">🛡 Gizlilik ve veriler</button>
+      <button data-tab="appearance" class="set-tab">◐ Görünüm</button>
+      <button data-tab="accessibility" class="set-tab">◎ Erişilebilirlik</button>
+      <button data-tab="overlay" class="set-tab">🪟 Overlay</button>
+      <button data-tab="notify" class="set-tab">🔔 Bildirimler</button>
+      <button data-tab="system" class="set-tab">⚙ Sistem</button>
+      <button data-tab="keys" class="set-tab">⌨️ Kısayollar</button>
+      <button data-tab="language" class="set-tab">文 Dil ve saat</button>
+      <button data-tab="update" class="set-tab">🔄 Güncellemeler <span id="updDot" class="count hidden">1</span></button>
+      <div class="set-nav-sep"></div>
+      <button id="logoutBtn" class="set-tab danger-text">↩ Çıkış yap</button>
+    </nav>
+    <div class="set-body">
+      <button class="set-close" id="settingsClose" title="Kapat (Esc)">✕</button>
+
+      <section data-pane="account" class="pane">
+        <h2>Hesabım</h2>
+        <div class="account-card">
+          <div class="avatar big-av" id="accAvatar"></div>
+          <div><div class="acc-name" id="accName"></div><div class="muted small" id="accMail">Google hesabıyla giriş yapıldı</div></div>
+        </div>
+        <div class="acc-rows">
+          <div class="acc-row"><div><div class="acc-label">KULLANICI ADI</div><div id="accUser">—</div></div><button class="btn" id="accUserBtn">Değiştir</button></div>
+          <div class="acc-row"><div><div class="acc-label">BAĞLI GOOGLE HESABI</div><div id="accGmail">—</div></div><button class="btn small" id="accEmailToggle" type="button">Göster</button></div>
+          <div class="acc-row"><div><div class="acc-label">ŞİFRE</div><div id="accPassState">—</div></div><button class="btn" id="accPassBtn">Şifreyi değiştir</button></div>
+        </div>
+        <div id="accForm" class="acc-form hidden">
+          <div id="accFormUserWrap"><label>Yeni kullanıcı adı</label><div class="uname-row"><span>@</span><input id="accNewUser" maxlength="20" spellcheck="false"></div><div class="hint-line" id="accUserHint"></div></div>
+          <label id="accPassLabel">Yeni şifre</label><input id="accNewPass" type="password" maxlength="64" autocomplete="new-password" placeholder="En az 8 karakter">
+          <label>Şifre (tekrar)</label><input id="accNewPass2" type="password" maxlength="64" autocomplete="new-password">
+          <div class="modal-foot"><button class="btn" id="accCancel">Vazgeç</button><button class="btn primary" id="accSave">Kaydet</button></div>
+          <div id="accError" class="error"></div>
+        </div>
+        <p class="muted small">Google ile ya da kullanıcı adı + şifrenle girdiğinde aynı hesaba girersin. Adın ve fotoğrafın Google hesabından gelir. Uygulama sen çıkış yapana kadar oturumunu açık tutar.</p>
+      </section>
+
+      <section data-pane="voice" class="pane hidden">
+        <h2>Ses ve görüntü</h2>
+        <div class="set-grid">
+          <label>Mikrofon</label><select id="micSelect"></select>
+          <label>Hoparlör / Kulaklık</label><select id="spkSelect"></select>
+          <label>Giriş profili</label><select id="inputProfile"><option value="isolation">Ses izolasyonu</option><option value="studio">Stüdyo (işlemesiz)</option><option value="custom">Özel</option></select>
+          <label>Konuşma hassasiyeti</label>
+          <div class="meter-wrap"><div class="meter"><div id="micMeter"></div><div id="thrMark"></div></div><input type="range" id="threshold" min="1" max="60" value="10"><span class="muted small">Konuşunca yeşil çubuk beyaz çizgiyi geçmeli.</span></div>
+          <label>Gürültü engelleme</label><label class="chk"><input type="checkbox" id="noiseSup" checked> Açık</label>
+          <label>Yankı engelleme</label><label class="chk"><input type="checkbox" id="echoCancel" checked> Açık</label>
+          <label>Otomatik kazanç</label><label class="chk"><input type="checkbox" id="autoGain" checked> Açık</label>
+          <label>Kendi kameram</label><label class="chk"><input type="checkbox" id="mirrorCam" checked> Ayna gibi göster (karşı taraf seni normal görür)</label>
+        </div>
+        <div class="row settings-actions"><button class="btn" id="resetAvBtn" type="button">Ses ve görüntü ayarlarını sıfırla</button><button class="btn" id="previewSoundBtn" type="button">Bildirim sesini önizle</button></div>
+      </section>
+
+      <section data-pane="privacy" class="pane hidden">
+        <h2>Gizlilik ve veriler</h2>
+        <p class="muted small">Bu seçenekler bu bilgisayarda saklanır. Sunucu güvenlik kuralları olmadan başka kullanıcıların erişimini değiştirmez.</p>
+        <div class="toggles">
+          <label class="tg"><div><b>Bildirimde mesaj içeriğini göster</b><span>Kapalıysa bildirimlerde mesaj metni yerine genel bir uyarı görünür.</span></div><input type="checkbox" id="showNotificationContent"></label>
+        </div>
+        <div class="set-grid privacy-media-row"><label for="mediaMode">Sohbetteki görseller</label><select id="mediaMode"><option value="show">Doğrudan göster</option><option value="blur">Bulanık göster</option><option value="click">Tıklayınca göster</option></select></div>
+        <h3>Engellenen hesaplar</h3>
+        <div id="blockedUsers" class="blocked-users"><div class="muted small">Yükleniyor…</div></div>
+        <h3>Verilerimi dışa aktar</h3>
+        <p class="muted small">Hesap bilgilerini, arkadaşlarını, ayarlarını, özel mesajlarını ve erişebildiğin sunucu kanallarındaki mesajları JSON dosyası olarak bu bilgisayara indir.</p>
+        <button class="btn" id="exportDataBtn" type="button">Verilerimi indir</button>
+        <div class="muted small" id="exportStatus" aria-live="polite"></div>
+      </section>
+
+      <section data-pane="appearance" class="pane hidden">
+        <h2>Görünüm</h2>
+        <p class="muted small">OyunSes'in renk düzenini seç. Tercihin bu bilgisayarda saklanır.</p>
+        <div class="setting-options">
+          <label class="setting-option"><span><b>Koyu tema</b><small>Loş ortamlar için koyu arayüz.</small></span><input type="radio" name="themeMode" value="dark" id="themeDark"></label>
+          <label class="setting-option"><span><b>Açık tema</b><small>Aydınlık ortamlar için açık arayüz.</small></span><input type="radio" name="themeMode" value="light" id="themeLight"></label>
+        </div>
+      </section>
+
+      <section data-pane="accessibility" class="pane hidden">
+        <h2>Erişilebilirlik</h2>
+        <div class="set-grid">
+          <label for="textSize">Yazı boyutu</label><select id="textSize"><option value="normal">Normal</option><option value="large">Büyük</option></select>
+          <label for="highContrast">Yüksek karşıtlık</label><label class="chk"><input type="checkbox" id="highContrast"> Yazı ve kenarlıkları belirginleştir</label>
+          <label for="reduceMotion">Hareketi azalt</label><label class="chk"><input type="checkbox" id="reduceMotion"> Geçiş ve animasyonları azalt</label>
+        </div>
+      </section>
+
+      <section data-pane="overlay" class="pane hidden">
+        <h2>Overlay (oyun üstü pencere)</h2>
+        <div class="set-grid">
+          <label>Köşe</label>
+          <select id="ovCorner"><option value="tr">Sağ üst</option><option value="tl">Sol üst</option><option value="br">Sağ alt</option><option value="bl">Sol alt</option></select>
+          <label>Boyut</label>
+          <select id="ovSize"><option value="s">Küçük</option><option value="m">Orta</option><option value="l">Büyük</option></select>
+          <label>Saydamlık</label><input type="range" id="ovOpacity" min="30" max="100" value="90">
+          <label>İsimler</label>
+          <select id="ovNames"><option value="all">Herkesi göster</option><option value="speaking">Sadece konuşanı göster</option><option value="none">Gösterme</option></select>
+        </div>
+        <h3>Birlikte İzle — köşedeki video penceresi</h3>
+        <div class="set-grid">
+          <label>Saydamlık</label><input type="range" id="pipOpacity" min="30" max="100" value="100">
+          <label>Hızlı konum</label>
+          <div class="row"><button class="btn small" data-pipc="tl">↖ Sol üst</button><button class="btn small" data-pipc="tr">↗ Sağ üst</button><button class="btn small" data-pipc="bl">↙ Sol alt</button><button class="btn small" data-pipc="br">↘ Sağ alt</button></div>
+        </div>
+        <p class="muted small">Oyunu “Kenarlıksız pencere” (Borderless) modunda açarsan overlay ve video penceresi oyunun üstünde görünür.</p>
+      </section>
+
+      <section data-pane="notify" class="pane hidden">
+        <h2>Bildirimler</h2>
+        <div class="toggles">
+          <label class="tg"><div><b>Masaüstü bildirimleri</b><span>Mesaj, arama ve arkadaşlık isteklerinde Windows bildirimi göster.</span></div><input type="checkbox" id="optNotify"></label>
+          <label class="tg"><div><b>Bildirim sesi</b><span>Yeni mesaj gelince kısa bir ses çal.</span></div><input type="checkbox" id="optNotifySound"></label>
+          <label class="tg"><div><b>Özel mesajlar</b><span>Özel sohbetlerden bildirim al.</span></div><input type="checkbox" id="notifyMessages"></label>
+          <label class="tg"><div><b>Kanal etiketleri</b><span>Yazı kanallarında adın anıldığında bildirim al.</span></div><input type="checkbox" id="notifyMentions"></label>
+          <label class="tg"><div><b>Arkadaşlık bildirimleri</b><span>Gelen istek ve kabul bildirimlerini göster.</span></div><input type="checkbox" id="notifyFriends"></label>
+          <label class="tg"><div><b>Arama bildirimleri</b><span>Gelen ve cevapsız aramaları bildir.</span></div><input type="checkbox" id="notifyCalls"></label>
+          <label class="tg"><div><b>Uygulama ses efektleri</b><span>Ses kanalına girip çıkarken kısa efekt çal.</span></div><input type="checkbox" id="soundEffects"></label>
+        </div>
+        <button class="btn small" id="previewNotifySound" type="button">Ses örneğini çal</button>
+      </section>
+
+      <section data-pane="system" class="pane hidden">
+        <h2>Sistem</h2>
+        <div class="toggles">
+          <label class="tg"><div><b>Kapatınca sistem tepsisine küçült</b><span>X'e basınca OyunSes arka planda çalışmaya devam eder, bildirimler gelir. Tamamen kapatmak için saatin yanındaki simgeye sağ tıkla.</span></div><input type="checkbox" id="optTray"></label>
+          <label class="tg"><div><b>Windows açılınca başlat</b><span>Bilgisayar açılınca OyunSes arka planda başlar; mesajları kaçırmazsın.</span></div><input type="checkbox" id="optAutoStart"></label>
+        </div>
+      </section>
+
+      <section data-pane="language" class="pane hidden">
+        <h2>Dil ve saat</h2>
+        <div class="set-grid">
+          <label for="langSelect">Arayüz dili</label><select id="langSelect"><option value="tr">Türkçe</option><option value="en">English</option></select>
+          <label for="timeFormat">Saat biçimi</label><select id="timeFormat"><option value="24">24 saat</option><option value="12">12 saat</option></select>
+        </div>
+        <p class="muted small">Saatler bilgisayarının yerel saat dilimine göre gösterilir.</p>
+      </section>
+
+      <section data-pane="keys" class="pane hidden">
+        <h2>Kısayollar</h2>
+        <p class="muted small">Kutuya tıkla, yeni tuş kombinasyonuna bas. Esc iptal, Backspace siler. Oyun içindeyken de çalışır.</p>
+        <div class="set-grid" id="hotkeyGrid"></div>
+        <div id="hotkeyError" class="error"></div>
+      </section>
+
+      <section data-pane="update" class="pane hidden">
+        <h2>Güncellemeler</h2>
+        <div class="update-box">
+          <div><div class="acc-name" id="verText">OyunSes</div><div class="muted small" id="updText">Güncellemeler otomatik denetlenir.</div>
+          <div class="progress hidden" id="updProg"><div id="updBar"></div></div></div>
+          <div class="upd-btns">
+            <button class="btn" id="checkUpdBtn">Güncellemeleri denetle</button>
+            <button class="btn primary hidden" id="installUpdBtn">Şimdi güncelle</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- GÜNCELLEME SORUSU -->
+<div id="updateModal" class="modal hidden">
+  <div class="modal-card small-card">
+    <h2>🎉 Yeni güncelleme hazır</h2>
+    <p>OyunSes <b id="updModalVer"></b> indirildi. Şimdi kurmak ister misin? Uygulama birkaç saniyeliğine kapanıp açılır.</p>
+    <div class="modal-foot"><button class="btn" id="updLater">Daha sonra hatırlat</button><button class="btn primary" id="updNow2">Şimdi güncelle</button></div>
+  </div>
+</div>
+
+<!-- EKRAN İÇİNDE EKRAN: KAYNAK SEÇ -->
+<div id="pipModal" class="modal hidden">
+  <div class="modal-card">
+    <h2>🎬 Birlikte İzle</h2>
+    <p class="muted small">Video oyunun üstünde küçük bir pencerede oynar. Mouse o pencereye takılmaz, tıklanmaz; oyun hep önde kalır.
+      Aynı ses kanalında ya da aramadaysanız arkadaşınla <b>senkron</b> izlersiniz.</p>
+    <h3>YouTube</h3>
+    <div class="row"><input id="ytUrl" placeholder="YouTube linkini yapıştır (youtube.com/watch?v=… veya youtu.be/…)" spellcheck="false"><button class="btn primary" id="ytOpen">Aç</button></div>
+    <div class="hint-line" id="ytHint"></div>
+    <h3>Bilgisayardan film / video</h3>
+    <div class="row"><button class="btn" id="pipFileBtn">📁 Dosya seç (MP4, WebM)</button><span class="muted small" style="align-self:center">Birlikte izlemek için arkadaşın da aynı dosyayı seçer.</span></div>
+    <h3>Arkadaşının paylaştığı ekran / kamera</h3>
+    <div id="pipStreams" class="pip-streams"><span class="muted small">Şu an paylaşılan ekran yok.</span></div>
+    <div class="modal-foot"><button class="btn" id="pipModalClose">Kapat</button></div>
+  </div>
+</div>
+
+<!-- GELEN ARAMA -->
+<div id="vinvModal" class="modal hidden">
+  <div class="call-card">
+    <div class="avatar call-av" id="vinvAv"></div>
+    <div class="call-name" id="vinvName"></div>
+    <div class="muted" id="vinvText"></div>
+    <div class="muted small hidden" id="vinvJoinNote">Bu sunucuya üye değilsin; katılınca sunucuya da eklenirsin.</div>
+    <div class="call-btns">
+      <button class="round red" id="vinvDecline" title="Reddet">✕</button>
+      <button class="round green" id="vinvJoin" title="Kanala katıl">🔊</button>
+    </div>
+    <div class="muted small" id="vinvHint"></div>
+  </div>
+</div>
+<div id="rcModal" class="modal hidden">
+  <div class="call-card">
+    <div class="avatar call-av" id="rcAv"></div>
+    <div class="call-name" id="rcName"></div>
+    <div class="muted">bilgisayarını kontrol etmek istiyor</div>
+    <div class="muted small rc-warn">İzin verirsen paylaştığın ekranda fareni ve klavyeni kullanabilir (Windows tuşu hariç). İstediğin an ekranın üstündeki küçük kırmızı “Durdur” düğmesiyle ya da Ctrl+Shift+X ile geri alırsın.</div>
+    <div class="call-btns">
+      <button class="btn" id="rcDeny">Reddet</button>
+      <button class="btn primary" id="rcAllow">İzin ver</button>
+    </div>
+  </div>
+</div>
+<div id="callModal" class="modal hidden">
+  <div class="call-card">
+    <div class="avatar call-av" id="callAv"></div>
+    <div class="call-name" id="callName"></div>
+    <div class="muted" id="callType">arıyor…</div>
+    <div class="call-btns">
+      <button class="round red" id="callDecline" title="Reddet">✕</button>
+      <button class="round green" id="callAcceptVideo" title="Görüntülü kabul et">🎥</button>
+      <button class="round green" id="callAccept" title="Kabul et">📞</button>
+    </div>
+    <div class="muted small" id="callHint"></div>
+  </div>
+</div>
+
+<!-- GÜNCELLENİYOR EKRANI -->
+<div id="updatingScreen" class="updating hidden">
+  <div class="logo">🔄</div>
+  <h2>OyunSes güncelleniyor</h2>
+  <p id="updatingText">Sürüm hazırlanıyor…</p>
+  <div class="progress big-prog"><div id="updatingBar"></div></div>
+  <p class="muted small">Uygulama kapanıp kurulum penceresi açılacak, bitince OyunSes kendiliğinden açılır.<br>Seste olduğun kanala otomatik geri girersin.</p>
+  <button class="btn" id="updCancel">Vazgeç</button>
+</div>
+
+<!-- EMOJİ SEÇİCİ -->
+<div id="emojiPop" class="emoji-pop hidden">
+  <div class="ep-top"><input id="epSearch" placeholder="Emoji ara (örn. gül, ateş, kalp)" spellcheck="false"></div>
+  <div class="ep-main"><nav id="epCats" class="ep-cats"></nav><div id="epGrid" class="ep-grid"></div></div>
+  <div class="ep-foot"><span id="epPreview" class="ep-prev"></span><span id="epName" class="muted small"></span></div>
+</div>
+
+<!-- ÜYE MENÜSÜ -->
+<div id="userMenu" class="user-menu hidden"></div>
+
+<div id="toast" class="toast hidden"></div>
+
+
+<!-- SES PANOSU -->
+<div id="sbPop" class="sb-pop hidden">
+  <div class="sb-head"><input id="sbSearch" placeholder="Ses ara" spellcheck="false"><button class="btn small" id="sbAdd" title="Kendi sesini ekle (MP3/OGG/WAV, en fazla 6 sn)">＋ Ses ekle</button></div>
+  <div id="sbGrid" class="sb-grid"></div>
+  <div class="sb-foot"><span data-icon="soundboard" class="sb-vi"></span><input type="range" id="sbVol" min="0" max="100" title="Ses panosu ses seviyesi"><span class="muted small">Herkes duyar</span></div>
+  <input type="file" id="sbFile" accept="audio/*" hidden>
+</div>
+
+<!-- AÇILIR MENÜ (mikrofon / kamera / diğer / kişi) -->
+<div id="ddMenu" class="dd-menu hidden"></div>
+
+<!-- VİDEO ARKA PLANI VE FİLTRELER -->
+<div id="fxModal" class="modal hidden">
+  <div class="modal-card fx-card">
+    <div class="fx-headrow"><h2>Video arka planı ve filtreler</h2><button class="set-close" id="fxClose" title="Kapat">✕</button></div>
+    <div class="fx-body">
+      <div class="fx-left">
+        <video id="fxVideo" autoplay playsinline muted></video>
+        <div class="muted small" id="fxNote"></div>
+        <label class="fx-lbl">Kamera</label><select id="fxCam"></select>
+      </div>
+      <div class="fx-right">
+        <h3>ARKA PLAN</h3><div id="fxBgs" class="fx-grid"></div>
+        <button class="btn small hidden" id="fxClearCustom">Kendi resmimi kaldır</button>
+        <h3>FİLTRELER</h3><div id="fxFilters" class="fx-grid"></div>
+      </div>
+    </div>
+    <div class="modal-foot"><button class="btn primary" id="fxDone">Tamam</button></div>
+    <input type="file" id="fxBgFile" accept="image/*" hidden>
+  </div>
+</div>
+<script src="version.js"></script>
+  <script src="web.js"></script>
+  <script src="lib/peerjs.min.js"></script>
+<script src="lib/firebase.js"></script>
+<script src="app.js"></script>
+<script src="chat.js"></script>
+<script src="emoji.js"></script>
+<script src="ui.js"></script>
+  <script src="sounds.js"></script>
+  <script src="camfx.js"></script>
+  <script src="invite.js"></script>
+  <script src="server.js"></script>
+  <script src="rc.js"></script>
+  <script src="icons.js"></script>
+  <script src="i18n.js"></script>
+</body>
+</html>
