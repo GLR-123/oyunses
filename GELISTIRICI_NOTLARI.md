@@ -69,3 +69,9 @@ Yazılı sunucu kanalları, roller/yetkiler, bas-konuş, soundboard, profil/kapa
 - `remote.js` (ana süreç) yalnızca `rc-start` sonrası çalışır; `koffi` ile `user32.dll` (SetCursorPos, mouse_event, keybd_event). Paylaşanın ekranında kırmızı şerit ve Ctrl+Shift+X ile durdurma; paylaşan fareyi oynatırsa uzaktan hareket 1,5 sn durur. Durunca basılı tuşlar bırakılır.
 - Ekran kaynağının hangi monitör olduğu `get-sources` → `displayId` ile bilinir. Tek pencere paylaşımında düğme çıkmaz (`rc` bayrağı arama metadata'sında).
 - `koffi` bağımlılığı eklendi; `asarUnpack` ile paket dışına açılır. Windows'un yönetici pencerelerine (UAC) ve Ctrl+Alt+Del ekranına uzaktan basılamaz.
+
+## 1.12.1 — Uzaktan kontrolde takılan tuşlar
+- Sorun: Windows tuşu (ve bazen Ctrl/Shift) karşı tarafta basılı kalıyordu; S'ye basınca arama açılıyor, yazı yazılmıyordu.
+- Windows tuşu ve PrintScreen artık gönderilmiyor. İzleyen taraf basılı tuşları takip eder; fare ekrandan çıkınca, pencere odağı gidince ya da kontrol bitince hepsini bırakır. Bırakma olayı fare dışarıdayken de gönderilir.
+- İzleyen taraf 400 ms'de bir basılı tuş listesini (`kh`) yollar; paylaşan taraf listede olmayanı bırakır, 1,5 sn hiçbir şey gelmezse kendisi bırakır. Kontrol bitince bu oturumda basılmış Shift/Ctrl/Alt bir kez daha bırakılır.
+- Kırmızı şerit küçük bir "🖱️ X kontrol ediyor · Durdur" hapına dönüştü ve `setContentProtection` ile paylaşılan görüntüye girmiyor.

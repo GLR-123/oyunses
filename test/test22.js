@@ -53,6 +53,24 @@ const txt = (w, s) => w.evaluate((s) => { const e = document.querySelector(s); r
   const kinds = log.map((x) => x[0]).reduce((a, k) => ((a[k] = (a[k] || 0) + 1), a), {});
   console.log('6) B tarafına gelenler:', JSON.stringify(kinds), '| fare olayları:', JSON.stringify(log.filter((x) => x[0] === 'mouse').map((x) => x[1].toString(16) + (x[2] ? ':' + x[2] : ''))), '| tuşlar:', JSON.stringify(log.filter((x) => x[0] === 'key').map((x) => x[1].toString(16) + '/' + x[2])));
   const pos = log.filter((x) => x[0] === 'pos'); console.log('7) son imleç konumu (B ekranında):', JSON.stringify(pos[pos.length - 1]), '| B ekran:', JSON.stringify(await B.app.evaluate(({ screen }) => screen.getPrimaryDisplay().bounds)));
+  // 7b klavye güvenliği: Windows tuşu gönderilmez; fare ekrandan çıkınca basılı tuş bırakılır; basılı tutulan tuş kendiliğinden bırakılmaz
+  await B.app.evaluate(() => { global.rcTestLog.length = 0; });
+  await A.w.mouse.move(cx, cy); await A.w.keyboard.press('Meta'); await sleep(200);
+  const metaSent = (await B.app.evaluate(() => global.rcTestLog.filter((x) => x[0] === 'key' && x[1] === 0x5b).length));
+  await A.w.keyboard.down('ShiftLeft'); await A.w.keyboard.down('KeyW'); await sleep(2600);
+  let log2 = await B.app.evaluate(() => global.rcTestLog.slice());
+  const shiftUpEarly = log2.some((x) => x[0] === 'key' && x[1] === 0x2a && (x[2] & 2));
+  await A.w.mouse.move(5, 300); await sleep(500);
+  log2 = await B.app.evaluate(() => global.rcTestLog.slice());
+  const shiftUp = log2.some((x) => x[0] === 'key' && x[1] === 0x2a && (x[2] & 2)), wUp = log2.some((x) => x[0] === 'key' && x[1] === 0x11 && (x[2] & 2));
+  await A.w.keyboard.up('KeyW'); await A.w.keyboard.up('ShiftLeft');
+  console.log('7b) Windows tuşu gönderilmedi:', metaSent === 0, '| 2,6 sn basılı Shift erken bırakılmadı:', !shiftUpEarly, '| fare çıkınca Shift ve W bırakıldı:', shiftUp && wUp);
+  // 7c bağlantı kopması benzetimi: tuş basılı kalır, bırakma ve liste gelmez → 1,5 sn sonra karşı taraf kendisi bırakır
+  await B.app.evaluate(() => { global.rcTestLog.length = 0; });
+  await A.w.evaluate(() => { const m = member([...st.members.keys()][0]); send(m.conn, { t: 'rc-in', e: { k: 'kd', sc: 0x1d, ext: 0 } }); }); await sleep(2200);
+  log2 = await B.app.evaluate(() => global.rcTestLog.slice());
+  console.log('7c) takılan Ctrl kendiliğinden bırakıldı:', log2.some((x) => x[0] === 'key' && x[1] === 0x1d && (x[2] & 2)));
+  await A.w.mouse.move(cx, cy);
   // 8 tile dışına tıklama gönderilmez, çift tık tam ekran yapmaz
   await B.app.evaluate(() => { global.rcTestLog.length = 0; });
   await A.w.mouse.click(5, 5); await sleep(200);

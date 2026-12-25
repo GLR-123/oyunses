@@ -22,6 +22,7 @@ function rcRequest(id) {
 }
 function rcRelease(silent) {
   const o = RCS.out; if (!o) return;
+  rcReleaseKeys();
   RCS.out = null; clearTimeout(RCS.reqTimer);
   const m = st.members.get(o.id);
   if (m && m.conn) send(m.conn, { t: 'rc-end' });
@@ -47,7 +48,7 @@ function rcBindTile(el) {
   const v = el.querySelector('video');
   el.addEventListener('pointerenter', () => { RCS.hoverEl = el; });
   el.addEventListener('pointerover', () => { RCS.hoverEl = el; });
-  el.addEventListener('pointerleave', () => { if (RCS.hoverEl === el) RCS.hoverEl = null; });
+  el.addEventListener('pointerleave', () => { if (RCS.hoverEl === el) { RCS.hoverEl = null; rcReleaseKeys(); } });
   v.addEventListener('mousemove', (ev) => {
     if (!rcTileActive(el)) return;
     const now = performance.now(); if (now - RCS.lastMove < 16) return; RCS.lastMove = now;
@@ -85,23 +86,45 @@ const RC_SC = {
 };
 const RC_SC_EXT = {
   NumpadEnter: 0x1c, ControlRight: 0x1d, NumpadDivide: 0x35, PrintScreen: 0x37, AltRight: 0x38, Home: 0x47, ArrowUp: 0x48, PageUp: 0x49, ArrowLeft: 0x4b, ArrowRight: 0x4d,
-  End: 0x4f, ArrowDown: 0x50, PageDown: 0x51, Insert: 0x52, Delete: 0x53, MetaLeft: 0x5b, MetaRight: 0x5c, ContextMenu: 0x5d,
+  End: 0x4f, ArrowDown: 0x50, PageDown: 0x51, Insert: 0x52, Delete: 0x53, ContextMenu: 0x5d,
 };
+// Windows tuşu (MetaLeft/MetaRight) ve PrintScreen bilerek gönderilmez: Windows tuşu kendi bilgisayarında Başlat menüsünü açıp
+// bırakma olayını yuttuğu için karşı tarafta basılı kalıyordu (S'ye basınca arama açılması gibi).
+delete RC_SC_EXT.PrintScreen;
+const RC_DOWN = new Map(); // gönderilmiş ama henüz bırakılmamış tuşlar: code → { sc, ext }
+function rcReleaseKeys() {
+  for (const [, k] of RC_DOWN) rcSend({ k: 'ku', sc: k.sc, ext: k.ext });
+  RC_DOWN.clear();
+}
+// basılı tutulan tuşların listesi düzenli gönderilir; karşı taraf listede olmayanı bırakır, liste gelmezse 1,5 sn sonra kendisi bırakır
+setInterval(() => { if (RCS.out && RCS.out.state === 'on' && RC_DOWN.size) rcSend({ k: 'kh', ks: [...RC_DOWN.values()].map((x) => [x.sc, x.ext]) }); }, 400);
 function rcKeyActive() {
   if (!RCS.out || RCS.out.state !== 'on') return false;
   const fs = document.fullscreenElement;
   if (fs && fs.dataset && fs.dataset.owner === RCS.out.id) return true;
   return !!(RCS.hoverEl && RCS.hoverEl.isConnected && rcTileActive(RCS.hoverEl));
 }
-for (const [type, k] of [['keydown', 'kd'], ['keyup', 'ku']]) {
-  window.addEventListener(type, (ev) => {
-    if (!rcKeyActive()) return;
-    const sc = RC_SC[ev.code], ext = RC_SC_EXT[ev.code];
-    if (sc === undefined && ext === undefined) return;
-    ev.preventDefault(); ev.stopPropagation();
-    rcSend({ k, sc: sc !== undefined ? sc : ext, ext: ext !== undefined ? 1 : 0 });
-  }, true);
-}
+window.addEventListener('keydown', (ev) => {
+  if (!rcKeyActive()) return;
+  const sc = RC_SC[ev.code], ext = RC_SC_EXT[ev.code];
+  if (sc === undefined && ext === undefined) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const key = { sc: sc !== undefined ? sc : ext, ext: ext !== undefined ? 1 : 0 };
+  RC_DOWN.set(ev.code, key);
+  rcSend({ k: 'kd', ...key });
+}, true);
+// bırakma her zaman gönderilir (fare ekrandan çıkmış olsa bile), yoksa tuş karşı tarafta basılı kalır
+window.addEventListener('keyup', (ev) => {
+  const key = RC_DOWN.get(ev.code);
+  if (!key) return;
+  RC_DOWN.delete(ev.code);
+  if (rcKeyActive()) { ev.preventDefault(); ev.stopPropagation(); }
+  rcSend({ k: 'ku', ...key });
+}, true);
+// pencere odağı gidince (Alt+Tab, Windows tuşu…) ya da fare ekrandan çıkınca basılı tuşları bırak
+window.addEventListener('blur', rcReleaseKeys);
+document.addEventListener('visibilitychange', () => { if (document.hidden) rcReleaseKeys(); });
+document.addEventListener('fullscreenchange', rcReleaseKeys);
 
 // ---------- paylaşan taraf ----------
 function rcOnRequest(m) {

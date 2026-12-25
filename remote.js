@@ -8,7 +8,11 @@
 const { BrowserWindow, globalShortcut, ipcMain, screen } = require('electron');
 
 const STOP_KEY = 'CommandOrControl+Shift+X';
-const RC = { active: false, by: '', display: null, banner: null, lastSetDip: null, lastRemote: 0, pausedUntil: 0, watch: null, keys: new Map(), btns: new Set(), win: null };
+const RC = { active: false, by: '', display: null, banner: null, lastSetDip: null, lastRemote: 0, pausedUntil: 0, watch: null, keys: new Map(), keyAt: new Map(), mods: new Set(), btns: new Set(), btnAt: 0, win: null };
+// değiştirici tuşlar (scan code + 256*genişletilmiş): Shift, Ctrl, Alt, Windows — sol ve sağ
+const MODS = new Set([0x2a, 0x36, 0x1d, 0x11d, 0x38, 0x138, 0x15b, 0x15c]);
+const KEY_STALE_MS = 1500;   // basılı tutulan tuş tekrar olayları gönderir; 1,5 sn hiç olay gelmezse takılmış sayılır
+const BTN_STALE_MS = 5000;
 let U32 = null;
 // yalnızca otomatik testler için: OYUNSES_RC_TEST=1 ile Windows olmadan hareketler kaydedilir, uygulanmaz
 const TEST = process.env.OYUNSES_RC_TEST === '1';
@@ -54,12 +58,13 @@ function handleInput(e) {
   RC.lastRemote = now;
   try {
     switch (e.k) {
-      case 'm': moveTo(+e.x, +e.y); break;
+      case 'm': moveTo(+e.x, +e.y); if (RC.btns.size) RC.btnAt = now; break;
       case 'd': case 'u': {
         const b = [0, 1, 2].includes(e.b) ? e.b : 0;
         if (typeof e.x === 'number') moveTo(e.x, e.y);
         u.mouse_event((e.k === 'd' ? MOUSE.down : MOUSE.up)[b], 0, 0, 0, 0);
         if (e.k === 'd') RC.btns.add(b); else RC.btns.delete(b);
+        RC.btnAt = now;
         break;
       }
       case 'w': {
@@ -69,47 +74,71 @@ function handleInput(e) {
         if (dx) u.mouse_event(HWHEEL, 0, 0, dx, 0);
         break;
       }
+      case 'kh': { // izleyen tarafta hâlâ basılı olan tuşlar
+        const held = new Set((Array.isArray(e.ks) ? e.ks : []).slice(0, 20).map((x) => ((+x[0]) & 0xff) + (x[1] ? 256 : 0)));
+        for (const key of [...RC.keys.keys()]) {
+          if (held.has(key)) RC.keyAt.set(key, now);
+          else { const u2 = user32(); keyUp(u2, key); RC.keys.delete(key); RC.keyAt.delete(key); }
+        }
+        break;
+      }
       case 'kd': case 'ku': {
         const sc = (+e.sc) & 0xff; if (!sc) break;
         const flags = KEYEVENTF_SCANCODE | (e.ext ? KEYEVENTF_EXTENDEDKEY : 0) | (e.k === 'ku' ? KEYEVENTF_KEYUP : 0);
         u.keybd_event(0, sc, flags, 0);
         const key = sc + (e.ext ? 256 : 0);
-        if (e.k === 'kd') RC.keys.set(key, !!e.ext); else RC.keys.delete(key);
+        if (key === 0x15b || key === 0x15c) break; // Windows tuşu uzaktan uygulanmaz
+        if (e.k === 'kd') { RC.keys.set(key, !!e.ext); RC.keyAt.set(key, now); if (MODS.has(key)) RC.mods.add(key); } else { RC.keys.delete(key); RC.keyAt.delete(key); }
         break;
       }
     }
   } catch (err) { console.error('[rc] girdi uygulanamadı', err); }
 }
 // takılı kalan tuş ve düğmeleri bırak
+function keyUp(u, key) { u.keybd_event(0, key & 0xff, KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP | (key > 255 ? KEYEVENTF_EXTENDEDKEY : 0), 0); }
 function releaseAll() {
   const u = user32(); if (!u) return;
   try {
-    for (const [key, ext] of RC.keys) u.keybd_event(0, key & 0xff, KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP | (ext ? KEYEVENTF_EXTENDEDKEY : 0), 0);
+    for (const key of RC.keys.keys()) keyUp(u, key);
+    // bu oturumda basılmış değiştirici tuşları her ihtimale karşı bir kez daha bırak
+    for (const key of RC.mods) if (!RC.keys.has(key)) keyUp(u, key);
     for (const b of RC.btns) u.mouse_event(MOUSE.up[b], 0, 0, 0, 0);
   } catch {}
-  RC.keys.clear(); RC.btns.clear();
+  RC.keys.clear(); RC.keyAt.clear(); RC.mods.clear(); RC.btns.clear();
+}
+// takılmış tuş ve düğmeleri kendiliğinden bırak (bağlantı koparsa ya da bırakma olayı kaybolursa)
+function releaseStale() {
+  const u = user32(); if (!u) return;
+  const now = Date.now();
+  try {
+    for (const [key, at] of RC.keyAt) if (now - at > KEY_STALE_MS) { keyUp(u, key); RC.keys.delete(key); RC.keyAt.delete(key); }
+    if (RC.btns.size && now - RC.btnAt > BTN_STALE_MS) { for (const b of RC.btns) u.mouse_event(MOUSE.up[b], 0, 0, 0, 0); RC.btns.clear(); }
+  } catch {}
 }
 
 function bannerHtml(name) {
   const safe = String(name || 'Biri').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   return `<!DOCTYPE html><meta charset="utf-8"><style>
-html,body{margin:0;height:100%;background:#da373c;color:#fff;font:600 14px "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
-body{display:flex;align-items:center;justify-content:center;gap:12px;padding:0 10px}
-a{background:#fff;color:#a12d31;text-decoration:none;padding:5px 12px;border-radius:6px;font-weight:700;white-space:nowrap}
-span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}</style>
-<span>🖱️ ${safe} bilgisayarını kontrol ediyor · Durdurmak: Ctrl+Shift+X</span><a href="https://oyunses-rc-stop.invalid/">Kontrolü geri al</a>`;
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-select:none}
+body{display:flex;align-items:center;justify-content:center}
+.p{display:flex;align-items:center;gap:8px;height:26px;padding:0 4px 0 10px;border-radius:13px;background:rgba(218,55,60,.92);color:#fff;font:600 12px "Segoe UI",system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.p span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+a{background:rgba(255,255,255,.95);color:#a12d31;text-decoration:none;padding:2px 9px;border-radius:10px;font-weight:700;font-size:11.5px;white-space:nowrap}</style>
+<div class="p" title="Kontrolü geri almak için Durdur'a bas ya da Ctrl+Shift+X"><span>🖱️ ${safe} kontrol ediyor</span><a href="https://oyunses-rc-stop.invalid/">Durdur</a></div>`;
 }
 function showBanner(name) {
   const b = RC.display.workArea || RC.display.bounds;
-  const w = Math.min(620, b.width - 40), h = 40;
+  const w = 300, h = 30;
   const win = new BrowserWindow({
-    x: Math.round(b.x + (b.width - w) / 2), y: b.y + 6, width: w, height: h,
-    frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
-    skipTaskbar: true, alwaysOnTop: true, focusable: true, show: false, hasShadow: true,
+    x: Math.round(b.x + (b.width - w) / 2), y: b.y + 4, width: w, height: h,
+    frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
+    skipTaskbar: true, alwaysOnTop: true, focusable: true, show: false, hasShadow: false,
     webPreferences: { javascript: false, sandbox: true },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true);
+  // şerit sadece paylaşan kişide görünür; paylaşılan görüntüye girmez (Windows 10 2004 ve sonrası)
+  try { win.setContentProtection(true); } catch {}
   win.webContents.on('will-navigate', (ev) => { ev.preventDefault(); stop('local'); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(bannerHtml(name)));
@@ -131,6 +160,7 @@ function start(displayId, name) {
   registerStopKey();
   // paylaşan kişi fareyi kendisi oynatırsa uzaktan gelen hareketleri kısa süre durdur
   RC.watch = setInterval(() => {
+    if (RC.active) releaseStale();
     if (!RC.active || !RC.lastSetDip || Date.now() - RC.lastRemote < 250) return;
     const p = screen.getCursorScreenPoint();
     if (Math.abs(p.x - RC.lastSetDip.x) > 6 || Math.abs(p.y - RC.lastSetDip.y) > 6) {

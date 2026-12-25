@@ -142,7 +142,7 @@ const I18N_EN = {
   'Sesli sohbettesin.': "You're in voice chat.", 'Aramada ': 'In a call', 'Fotoğraf / dosya ekle': 'Add photo / file',
   // 1.12 uzaktan kontrol
   'bilgisayarını kontrol etmek istiyor': 'wants to control your computer', 'İzin ver': 'Allow', '🖱️ Kontrol iste': '🖱️ Request control', '✋ Kontrolü bırak': '✋ Release control', '⏳ İzin bekleniyor…': '⏳ Waiting for permission…', 'Kontrolü bıraktın': 'You released control',
-  'İzin verirsen paylaştığın ekranda fareni ve klavyeni kullanabilir. İstediğin an ekranın üstündeki kırmızı şeritten ya da Ctrl+Shift+X ile geri alırsın.': 'If you allow, they can use your mouse and keyboard on the screen you share. Take it back any time with the red bar at the top or Ctrl+Shift+X.',
+  'İzin verirsen paylaştığın ekranda fareni ve klavyeni kullanabilir (Windows tuşu hariç). İstediğin an ekranın üstündeki küçük kırmızı “Durdur” düğmesiyle ya da Ctrl+Shift+X ile geri alırsın.': 'If you allow, they can use your mouse and keyboard on the screen you share (except the Windows key). Take it back any time with the small red “Stop” button at the top or Ctrl+Shift+X.',
   // 1.11 sunucu şablonu
   'Sunucu menüsü': 'Server menu', 'İnsanları davet et': 'Invite people', 'Sunucu ayarları': 'Server settings', 'Kanal oluştur': 'Create channel', 'Kategori oluştur': 'Create category', 'Davet kodunu kopyala': 'Copy invite code', 'Sunucudan ayrıl': 'Leave server',
   'DAVET KODU': 'INVITE CODE', 'ARKADAŞLARIN': 'YOUR FRIENDS', 'Kopyala': 'Copy', 'Davet et': 'Invite', 'Üye': 'Member', 'Gönderildi ✓': 'Sent ✓', 'Gönderiliyor…': 'Sending…',
