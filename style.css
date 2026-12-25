@@ -740,3 +740,6 @@ body.text-mode .controls{display:none}
   /* giriş ekranı */
   .login-card,.join-card{width:calc(100vw - 24px);max-width:420px}
 }
+/* tam ekran desteklemeyen telefonlarda kartı sayfa içinde büyüt */
+.css-full{position:fixed!important;inset:0!important;z-index:60!important;width:100vw!important;height:100dvh!important;max-height:none!important;border-radius:0!important;aspect-ratio:auto!important;background:#000}
+.css-full video{object-fit:contain!important;width:100%!important;height:100%!important}

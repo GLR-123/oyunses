@@ -1130,8 +1130,24 @@ function sendStream(id, kind) {
 
 // tam ekran: düğme, çift tıklama, Esc ile çıkış
 function toggleFullscreen(el) {
-  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
-  el.requestFullscreen().catch((e) => toast('Tam ekrana geçilemedi: ' + e.message));
+  if (!el) return;
+  // tarayıcıya göre tam ekran: standart, eski Safari (iPad) ve iPhone (sadece videonun kendisi tam ekran olabilir)
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fsEl) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  if (el.classList.contains('css-full')) { el.classList.remove('css-full'); return; }
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (req) {
+    try { const p = req.call(el); if (p && p.catch) p.catch(() => cssFull(el)); } catch { cssFull(el); }
+    return;
+  }
+  const v = el.tagName === 'VIDEO' ? el : el.querySelector('video');
+  if (v && v.srcObject && v.webkitEnterFullscreen) { try { v.webkitEnterFullscreen(); return; } catch {} }
+  cssFull(el);
+}
+// tam ekran desteklenmiyorsa kartı sayfa içinde ekranı kaplayacak şekilde büyüt (tekrar dokununca küçülür)
+function cssFull(el) {
+  document.querySelectorAll('.css-full').forEach((x) => x.classList.remove('css-full'));
+  el.classList.add('css-full');
 }
 
 function stopShare(kind) {
@@ -1825,6 +1841,7 @@ function bindUI() {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    if (document.querySelector('.css-full')) { document.querySelector('.css-full').classList.remove('css-full'); return; }
     if (!$('#settings').classList.contains('hidden') && !document.activeElement.classList.contains('hk')) closeSettings();
     hideUserMenu();
   });
